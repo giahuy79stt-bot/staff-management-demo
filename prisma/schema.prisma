@@ -1,0 +1,531 @@
+// =====================================================================
+// THIẾT KẾ DATABASE – STAFF MANAGEMENT SYSTEM (PostgreSQL)
+// Giai đoạn 1 CHƯA kết nối database: ứng dụng chạy bằng dữ liệu mẫu.
+// File này là bản thiết kế để duyệt; chỉ tạo bảng thật khi Chủ dự án đồng ý.
+// Quy ước: không xóa cứng dữ liệu nghiệp vụ; mọi thay đổi quan trọng ghi AuditLog.
+// =====================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ------------------------- NỀN TẢNG -------------------------
+
+enum Role {
+  OWNER
+  MANAGER
+  EMPLOYEE
+}
+
+enum StoreType {
+  RESTAURANT
+  PHOTOBOOTH
+  GAMING
+}
+
+model Store {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  type      StoreType
+  address   String    @default("")
+  color     String    @default("#8B6CFF")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  managers         StoreManager[]
+  positions        StorePosition[]
+  primaryEmployees Employee[]           @relation("PrimaryStore")
+  crossEmployees   EmployeeCrossStore[]
+  assessments      SkillAssessment[]
+  shifts           Shift[]
+  attendanceEvents AttendanceEvent[]
+  qrStations       QrStation[]
+  payRates         PayRate[]
+}
+
+model UserAccount {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  displayName     String
+  /// Mật khẩu đã mã hóa (argon2/bcrypt) – KHÔNG bao giờ lưu mật khẩu gốc.
+  passwordHash    String
+  role            Role
+  /// Quản lý được chủ cấp quyền duyệt hạng D/C/B/A/S (Employee Card Studio)
+  canApproveRanks Boolean   @default(false)
+  active          Boolean   @default(true)
+  employeeId      String?   @unique
+  employee        Employee? @relation(fields: [employeeId], references: [id])
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  managedStores StoreManager[]
+  auditLogs     AuditLog[]
+}
+
+/// Quản lý được giao cửa hàng nào.
+model StoreManager {
+  userId  String
+  storeId String
+  user    UserAccount @relation(fields: [userId], references: [id])
+  store   Store       @relation(fields: [storeId], references: [id])
+
+  @@id([userId, storeId])
+}
+
+model AuditLog {
+  id       String      @id @default(cuid())
+  at       DateTime    @default(now())
+  actorId  String
+  actor    UserAccount @relation(fields: [actorId], references: [id])
+  action   String
+  entity   String
+  entityId String
+  summary  String
+  /// Giá trị trước và sau khi thay đổi (JSON).
+  before   Json?
+  after    Json?
+
+  @@index([entity, entityId])
+  @@index([at])
+}
+
+// ------------------------- NHÂN VIÊN -------------------------
+
+enum EmployeeStatus {
+  PROBATION
+  ACTIVE
+  ON_LEAVE
+  RESIGNED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum ContractType {
+  FULL_TIME
+  PART_TIME
+  PROBATION
+  SEASONAL
+}
+
+enum PayType {
+  HOURLY
+  MONTHLY
+  MIXED
+}
+
+model Employee {
+  id              String         @id @default(cuid())
+  /// Mã tự động: NV0001, NV0002...
+  code            String         @unique
+  fullName        String
+  avatarUrl       String?
+  birthDate       DateTime       @db.Date
+  gender          Gender
+  phone           String
+  email           String?
+  address         String         @default("")
+  startDate       DateTime       @db.Date
+  primaryStoreId  String
+  primaryStore    Store          @relation("PrimaryStore", fields: [primaryStoreId], references: [id])
+  jobTitle        String
+  directManagerId String?
+  directManager   Employee?      @relation("DirectManager", fields: [directManagerId], references: [id])
+  reports         Employee[]     @relation("DirectManager")
+  contractType    ContractType
+  payType         PayType
+  status          EmployeeStatus @default(PROBATION)
+  preferredShifts String         @default("")
+  /// Không hiển thị cho nhân viên.
+  internalNotes   String         @default("")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  account          UserAccount?
+  crossStores      EmployeeCrossStore[]
+  positions        EmployeePosition[]
+  documents        ContractDocument[]
+  availability     Availability[]
+  assessments      SkillAssessment[]
+  certifications   EmployeeCertification[]
+  shiftAssignments ShiftAssignment[]
+  leaveRequests    LeaveRequest[]
+  attendanceEvents AttendanceEvent[]
+  payRates         PayRate[]
+  payslips         Payslip[]
+  rankChanges      RankChange[]
+  card             EmployeeCard?
+  cardVersions     CardVersion[]
+  badges           EmployeeBadge[]
+  progress         EmployeeProgress?
+
+  @@index([primaryStoreId, status])
+}
+
+model EmployeeCrossStore {
+  employeeId String
+  storeId    String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  store      Store    @relation(fields: [storeId], references: [id])
+
+  @@id([employeeId, storeId])
+}
+
+model ContractDocument {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  name       String
+  /// Đường dẫn file trong kho lưu trữ riêng (không công khai).
+  storageKey String
+  uploadedAt DateTime @default(now())
+}
+
+/// Lịch rảnh theo tuần (0 = Thứ 2 ... 6 = Chủ nhật), giờ dạng "HH:mm".
+model Availability {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  weekday    Int
+  from       String
+  to         String
+}
+
+// ------------------------- SKILL MATRIX -------------------------
+
+model Position {
+  id           String                @id @default(cuid())
+  name         String                @unique
+  description  String                @default("")
+  active       Boolean               @default(true)
+  requirements PositionRequirement[]
+  stores       StorePosition[]
+  employees    EmployeePosition[]
+  shifts       Shift[]
+}
+
+model StorePosition {
+  storeId    String
+  positionId String
+  store      Store    @relation(fields: [storeId], references: [id])
+  position   Position @relation(fields: [positionId], references: [id])
+
+  @@id([storeId, positionId])
+}
+
+model EmployeePosition {
+  employeeId String
+  positionId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  position   Position @relation(fields: [positionId], references: [id])
+
+  @@id([employeeId, positionId])
+}
+
+model Skill {
+  id           String                @id @default(cuid())
+  name         String                @unique
+  category     String
+  active       Boolean               @default(true)
+  requirements PositionRequirement[]
+  assessments  SkillAssessment[]
+}
+
+model PositionRequirement {
+  positionId String
+  skillId    String
+  /// Cấp tối thiểu 1–5
+  minLevel   Int
+  position   Position @relation(fields: [positionId], references: [id])
+  skill      Skill    @relation(fields: [skillId], references: [id])
+
+  @@id([positionId, skillId])
+}
+
+/// Mỗi lần đánh giá là một dòng mới (không ghi đè) → có lịch sử đầy đủ.
+model SkillAssessment {
+  id         String   @id @default(cuid())
+  employeeId String
+  skillId    String
+  storeId    String
+  level      Int
+  assessorId String
+  assessedAt DateTime @default(now())
+  note       String   @default("")
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  skill      Skill    @relation(fields: [skillId], references: [id])
+  store      Store    @relation(fields: [storeId], references: [id])
+
+  @@index([employeeId, skillId, storeId, assessedAt])
+}
+
+model Certification {
+  id        String                  @id @default(cuid())
+  name      String
+  issuer    String
+  employees EmployeeCertification[]
+}
+
+model EmployeeCertification {
+  id              String        @id @default(cuid())
+  employeeId      String
+  certificationId String
+  issuedAt        DateTime      @db.Date
+  expiresAt       DateTime?     @db.Date
+  storageKey      String?
+  employee        Employee      @relation(fields: [employeeId], references: [id])
+  certification   Certification @relation(fields: [certificationId], references: [id])
+}
+
+// ------------- XẾP CA (giai đoạn sau – Hybrid: gợi ý + điều chỉnh tay) -------------
+
+enum ScheduleStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PUBLISHED
+}
+
+model Schedule {
+  id         String         @id @default(cuid())
+  storeId    String
+  weekStart  DateTime       @db.Date
+  status     ScheduleStatus @default(DRAFT)
+  approvedBy String?
+  approvedAt DateTime?
+  shifts     Shift[]
+
+  @@unique([storeId, weekStart])
+}
+
+model Shift {
+  id          String            @id @default(cuid())
+  scheduleId  String
+  storeId     String
+  positionId  String
+  date        DateTime          @db.Date
+  start       String
+  end         String
+  schedule    Schedule          @relation(fields: [scheduleId], references: [id])
+  store       Store             @relation(fields: [storeId], references: [id])
+  position    Position          @relation(fields: [positionId], references: [id])
+  assignments ShiftAssignment[]
+}
+
+model ShiftAssignment {
+  id         String            @id @default(cuid())
+  shiftId    String
+  employeeId String
+  /// "SUGGESTED" (hệ thống gợi ý) hoặc "MANUAL" (quản lý chọn)
+  source     String
+  shift      Shift             @relation(fields: [shiftId], references: [id])
+  employee   Employee          @relation(fields: [employeeId], references: [id])
+  attendance AttendanceEvent[]
+
+  @@unique([shiftId, employeeId])
+}
+
+model LeaveRequest {
+  id         String   @id @default(cuid())
+  employeeId String
+  from       DateTime @db.Date
+  to         DateTime @db.Date
+  reason     String
+  status     String   @default("PENDING")
+  decidedBy  String?
+  createdAt  DateTime @default(now())
+  employee   Employee @relation(fields: [employeeId], references: [id])
+}
+
+// ------------- CHẤM CÔNG (giai đoạn sau – QR động, giờ máy chủ) -------------
+
+model QrStation {
+  id      String  @id @default(cuid())
+  storeId String
+  name    String
+  active  Boolean @default(true)
+  store   Store   @relation(fields: [storeId], references: [id])
+}
+
+/// Lần quét gốc – KHÔNG BAO GIỜ sửa. Sửa công tạo yêu cầu riêng có người duyệt.
+model AttendanceEvent {
+  id           String           @id @default(cuid())
+  employeeId   String
+  storeId      String
+  assignmentId String?
+  kind         String // CHECK_IN | CHECK_OUT
+  /// Giờ máy chủ, không lấy giờ điện thoại.
+  serverTime   DateTime         @default(now())
+  method       String // QR | MANUAL
+  employee     Employee         @relation(fields: [employeeId], references: [id])
+  store        Store            @relation(fields: [storeId], references: [id])
+  assignment   ShiftAssignment? @relation(fields: [assignmentId], references: [id])
+
+  /// Chống chấm công trùng: một người chỉ có một lần vào/ra cho mỗi ca.
+  @@unique([assignmentId, kind])
+  @@index([employeeId, serverTime])
+}
+
+// ------------- TÍNH LƯƠNG (giai đoạn sau – Mixed: giờ + tháng + kết hợp) -------------
+
+/// Mức lương có ngày hiệu lực – đổi lương tạo bản mới, không sửa bản cũ.
+model PayRate {
+  id            String    @id @default(cuid())
+  employeeId    String
+  storeId       String?
+  payType       PayType
+  hourlyRate    Int?
+  monthlySalary Int?
+  effectiveFrom DateTime  @db.Date
+  effectiveTo   DateTime? @db.Date
+  approvedBy    String
+  employee      Employee  @relation(fields: [employeeId], references: [id])
+  store         Store?    @relation(fields: [storeId], references: [id])
+}
+
+model PayrollPeriod {
+  id         String    @id @default(cuid())
+  month      String    @unique // YYYY-MM – mỗi tháng một kỳ, chống tính trùng
+  status     String    @default("DRAFT") // DRAFT | PROPOSED | APPROVED | PAID | LOCKED
+  approvedBy String?
+  approvedAt DateTime?
+  payslips   Payslip[]
+}
+
+model Payslip {
+  id         String        @id @default(cuid())
+  periodId   String
+  employeeId String
+  gross      Int
+  net        Int
+  period     PayrollPeriod @relation(fields: [periodId], references: [id])
+  employee   Employee      @relation(fields: [employeeId], references: [id])
+  lines      PayslipLine[]
+
+  /// Chống tính lương trùng: mỗi nhân viên một phiếu cho mỗi kỳ.
+  @@unique([periodId, employeeId])
+}
+
+/// Mỗi dòng lương lưu nguồn gốc để truy xuất (ca nào, mức lương nào, chính sách nào).
+model PayslipLine {
+  id         String   @id @default(cuid())
+  payslipId  String
+  kind       String // REGULAR | OVERTIME | ALLOWANCE | BONUS | DEDUCTION | ADVANCE
+  amount     Int
+  quantity   Decimal?
+  sourceType String
+  sourceId   String
+  note       String   @default("")
+  payslip    Payslip  @relation(fields: [payslipId], references: [id])
+}
+
+// =====================================================================
+// EMPLOYEE CARD STUDIO + XẾP HẠNG D/C/B/A/S
+// Hạng lưu SỐ 1–5 (1=D, 2=C, 3=B, 4=A, 5=S) – giữ tương thích dữ liệu cũ.
+// Chỉ THÊM bảng mới, không sửa/xóa bảng cũ.
+// =====================================================================
+
+/// Chỉ số trên thẻ (COOKING, SPEED…)
+model CardStat {
+  id     String  @id @default(cuid())
+  code   String  @unique
+  label  String
+  active Boolean @default(true)
+}
+
+/// Bộ chỉ số: positionId null = mặc định của cửa hàng
+model StatProfile {
+  id         String   @id @default(cuid())
+  storeId    String
+  positionId String?
+  statIds    String[]
+  updatedAt  DateTime @updatedAt
+
+  @@unique([storeId, positionId])
+}
+
+enum RankChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Lịch sử đề xuất/đánh giá hạng – không ghi đè. target = "OVERALL" hoặc CardStat.id
+model RankChange {
+  id         String           @id @default(cuid())
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id])
+  target     String
+  fromLevel  Int?
+  toLevel    Int
+  note       String
+  status     RankChangeStatus @default(PENDING)
+  proposedBy String // UserAccount.id
+  proposedAt DateTime         @default(now())
+  reviewedBy String? // UserAccount.id
+  reviewedAt DateTime?
+  reviewNote String?
+
+  @@index([employeeId, target, status])
+}
+
+model CardTemplate {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  style       String // prism | aurora | carbon
+  pattern     String // holo | hex | lines | none
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+/// Thẻ đang dùng (config: CardConfig dạng JSON – không chứa dữ liệu nhạy cảm)
+model EmployeeCard {
+  employeeId String   @id
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  version    Int
+  config     Json
+  updatedBy  String
+  updatedAt  DateTime
+}
+
+model CardVersion {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  version    Int
+  config     Json
+  savedBy    String
+  savedAt    DateTime @default(now())
+  note       String
+
+  @@unique([employeeId, version])
+}
+
+model EmployeeBadge {
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  badgeId    String
+  awardedAt  DateTime
+
+  @@id([employeeId, badgeId])
+}
+
+/// XP/Level – chờ chốt quy tắc XP. Không ảnh hưởng hạng.
+model EmployeeProgress {
+  employeeId String   @id
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  xp         Int      @default(0)
+  level      Int      @default(1)
+}
