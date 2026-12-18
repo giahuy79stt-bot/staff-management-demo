@@ -224,6 +224,8 @@ export const loader = { write, specs, insertEmployee, insertUser, insertPosition
 
 export const postgresRepository: Repository = {
   atomic,
+  refresh: async () => {},
+  flush: async () => {},
   stores: {
     list: async () => (await db().store.findMany({ include: storeInclude, orderBy: { code: "asc" } })).map(toStore),
     get: async (id) => { const s = await db().store.findUnique({ where: { id }, include: storeInclude }); return s ? toStore(s) : undefined; },

@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { changePasswordSchema, forgotSchema, loginSchema, redeemSchema, safeNext } from "@/domain/accounts";
 import { deviceName } from "@/domain/device";
+import { repo } from "@/server/repositories";
 import { SchedulingError } from "@/server/services/scheduling/core";
 import { changePassword, login, logout, logoutOthers, redeemCode, requestReset, type Client } from "@/server/services/sign-in";
 import { SESSION_COOKIE, sessionToken, setSessionCookie } from "@/server/auth/session";
@@ -19,12 +20,16 @@ async function client(): Promise<Client> {
 async function open<S extends z.ZodType>(schema: S, input: unknown, work: (data: z.output<S>, c: Client) => Promise<string>): Promise<ActionResult> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Dữ liệu chưa hợp lệ." };
+  await repo.refresh();
   try {
     return { ok: true, message: await work(parsed.data, await client()) };
   } catch (e) {
     if (e instanceof SchedulingError) return { ok: false, message: e.message };
     console.error(e);
     return { ok: false, message: "Có lỗi xảy ra, vui lòng thử lại." };
+  } finally {
+    // Lượt đăng nhập sai cũng phải được lưu.
+    await repo.flush();
   }
 }
 

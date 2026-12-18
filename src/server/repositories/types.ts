@@ -125,6 +125,9 @@ export interface AttendanceRepository {
 export interface Repository {
   /** Chạy trọn gói: lỗi giữa chừng thì không ghi gì. Hai thao tác cùng lúc không chen vào nhau. */
   atomic<T>(work: () => Promise<T>): Promise<T>;
+  /** Chỉ có tác dụng ở bản xem thử trên web: lấy và lưu dữ liệu mẫu dùng chung giữa các máy chủ. PostgreSQL không cần. */
+  refresh(): Promise<void>;
+  flush(): Promise<void>;
   stores: {
     list(): Promise<Store[]>;
     get(id: string): Promise<Store | undefined>;

@@ -1,0 +1,43 @@
+/**
+ * CHỈ DÙNG CHO BẢN XEM THỬ TRÊN VERCEL, khi chưa có database.
+ * Vercel chạy nhiều máy chủ nhỏ, mỗi máy một bộ nhớ riêng. File này cho chúng dùng chung một ảnh chụp dữ liệu mẫu qua Runtime Cache.
+ * Đây là bộ nhớ đệm: có thể bị xóa bất cứ lúc nào, khi đó dữ liệu mẫu trở về ban đầu. Không dùng cho dữ liệu thật.
+ */
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { deserialize, serialize } from "node:v8";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { getCache } from "@vercel/functions";
+import type { Database } from "@/server/data/seed";
+
+const on = () => !!process.env.VERCEL && !process.env.DATABASE_URL;
+/** Mỗi lần đưa bản mới lên web là một bộ dữ liệu mẫu mới. */
+const key = () => `staff-demo:${process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local"}`;
+const TTL = 3 * 24 * 3600;
+
+interface Snapshot { version: string; data: string }
+const g = globalThis as unknown as { __staffDb?: Database; __staffVersion?: string };
+
+/** Lấy bản mới nhất nếu máy chủ khác vừa ghi. */
+export async function pull() {
+  if (!on()) return;
+  try {
+    const s = (await getCache().get(key())) as Snapshot | null | undefined;
+    if (!s || s.version === g.__staffVersion) return;
+    g.__staffDb = deserialize(gunzipSync(Buffer.from(s.data, "base64"))) as Database;
+    g.__staffVersion = s.version;
+  } catch (e) {
+    console.error("Không đọc được dữ liệu mẫu dùng chung", e);
+  }
+}
+
+export async function push() {
+  if (!on() || !g.__staffDb) return;
+  try {
+    const version = randomUUID();
+    await getCache().set(key(), { version, data: gzipSync(serialize(g.__staffDb)).toString("base64") } satisfies Snapshot, { ttl: TTL });
+    g.__staffVersion = version;
+  } catch (e) {
+    console.error("Không lưu được dữ liệu mẫu dùng chung", e);
+  }
+}

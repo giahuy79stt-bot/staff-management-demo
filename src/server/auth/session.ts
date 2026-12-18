@@ -6,6 +6,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { repo } from "@/server/repositories";
 import { userOfToken, type NewSession } from "@/server/services/sign-in";
 import type { UserAccount } from "@/domain/types";
 
@@ -15,6 +16,7 @@ export const sessionToken = async () => (await cookies()).get(SESSION_COOKIE)?.v
 
 export const getCurrentUser = cache(async (): Promise<UserAccount | null> => {
   const token = await sessionToken();
+  await repo.refresh();
   return token ? userOfToken(token) : null;
 });
 
