@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/server/auth/session";
 import { can } from "@/domain/permissions";
 import { canEdit, getEmployee } from "@/server/services/employees";
+import { viewSalary } from "@/server/services/salary";
 import { updateEmployeeAction } from "@/server/actions/employees";
 import { PageHeader } from "@/components/ui/card";
 import { EmployeeForm } from "@/components/employees/employee-form";
@@ -15,7 +16,8 @@ export default async function EditEmployeePage({ params }: PageProps<"/nhan-vien
   const user = await requireUser();
   const employee = await getEmployee(user, id);
   if (!employee || !(await canEdit(user, id))) notFound();
-  const o = await getFormOptions(user);
+  const canSetSalary = can(user, "employee.editSalary");
+  const [o, salary] = await Promise.all([getFormOptions(user), canSetSalary ? viewSalary(user, id) : null]);
   return (
     <>
       <PageHeader title={`Sửa hồ sơ ${employee.code}`} subtitle={employee.fullName} />
@@ -26,7 +28,8 @@ export default async function EditEmployeePage({ params }: PageProps<"/nhan-vien
         crossStores={o.crossStores}
         positions={o.positions}
         managers={o.managers}
-        canSetSalary={can(user, "employee.viewSalary")}
+        canSetSalary={canSetSalary}
+        salary={salary}
         canNotes={can(user, "employee.viewInternalNotes")}
         cancelHref={`/nhan-vien/${id}`}
       />

@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui/states";
 import { CONTRACT_LABEL, GENDER_LABEL, PAY_TYPE_LABEL, STATUS_LABEL } from "@/domain/labels";
 import type { FormState } from "@/server/actions/employees";
 import type { EmployeeView } from "@/server/services/employees";
+import type { PayType } from "@/domain/types";
 
 type Option = { id: string; name: string };
 const input = "w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm aria-[invalid=true]:border-danger";
@@ -53,11 +54,14 @@ export function EmployeeForm({
   positions,
   managers,
   canSetSalary,
+  salary,
   canNotes,
   cancelHref,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   employee?: EmployeeView;
+  /** Chỉ truyền khi người dùng được sửa lương. */
+  salary?: { payType: PayType; contractSalary: number } | null;
   stores: Option[];
   crossStores: Option[];
   positions: Option[];
@@ -188,14 +192,14 @@ export function EmployeeForm({
             </div>
             {err("positionIds") && <p className="mt-1 text-xs text-danger">{err("positionIds")}</p>}
           </fieldset>
-          <Field label="Ca làm mong muốn" name="preferredShifts" hint="Lịch rảnh chi tiết sẽ đăng ký ở module Xếp ca.">
+          <Field label="Ca làm mong muốn" name="preferredShifts" hint="Nhân viên tự khai báo lịch rảnh chi tiết ở mục Đăng ký lịch.">
             <input id="preferredShifts" name="preferredShifts" className={input} defaultValue={val("preferredShifts", employee?.preferredShifts)} placeholder="Ví dụ: Ưu tiên ca tối" />
           </Field>
         </div>
       </Card>
 
       <Card>
-        <CardHeader title="Hợp đồng và lương" subtitle={canSetSalary ? "Chỉ Chủ doanh nghiệp xem và sửa được mức lương" : "Mức lương do Chủ doanh nghiệp cập nhật"} />
+        <CardHeader title="Hợp đồng và lương" subtitle={canSetSalary ? "Chỉ chủ doanh nghiệp sửa được phần lương" : "Hình thức trả lương và mức lương do Chủ doanh nghiệp cập nhật"} />
         <div className="grid gap-4 p-5 md:grid-cols-3">
           <Field label="Loại hợp đồng" name="contractType" error={err("contractType")} required>
             <select id="contractType" name="contractType" className={input} defaultValue={val("contractType", employee?.contractType ?? "")} {...aria("contractType")}>
@@ -203,15 +207,15 @@ export function EmployeeForm({
               {Object.entries(CONTRACT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </Field>
-          <Field label="Hình thức trả lương" name="payType" error={err("payType")} required>
-            <select id="payType" name="payType" className={input} defaultValue={val("payType", employee?.payType ?? "")} {...aria("payType")}>
+          {canSetSalary && <Field label="Hình thức trả lương" name="payType" error={err("payType")} required>
+            <select id="payType" name="payType" className={input} defaultValue={val("payType", salary?.contractSalary ? salary.payType : "")} {...aria("payType")}>
               <option value="" disabled>Chọn hình thức</option>
               {Object.entries(PAY_TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-          </Field>
+          </Field>}
           {canSetSalary && (
             <Field label="Mức lương theo hợp đồng (VND)" name="contractSalary" error={err("contractSalary")} hint="Lương giờ: số tiền/giờ. Lương tháng: số tiền/tháng.">
-              <input id="contractSalary" name="contractSalary" inputMode="numeric" className={input} defaultValue={val("contractSalary", employee?.contractSalary)} {...aria("contractSalary")} />
+              <input id="contractSalary" name="contractSalary" inputMode="numeric" className={input} defaultValue={val("contractSalary", salary?.contractSalary)} {...aria("contractSalary")} />
             </Field>
           )}
         </div>

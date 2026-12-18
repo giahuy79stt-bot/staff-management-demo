@@ -67,7 +67,7 @@ export function SkillMatrix({ data }: { data: MatrixData }) {
   const select = "rounded-xl border border-border bg-surface px-3 py-2 text-sm";
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <Card className="flex flex-wrap items-center gap-2 p-4">
         <div className="mr-2 flex rounded-xl border border-border p-1" role="tablist" aria-label="Chế độ xem">
           {([["matrix", "Bản đồ"], ["positions", "Theo vị trí"], ["history", "Lịch sử đánh giá"], ["certs", "Chứng nhận"]] as [Tab, string][]).map(([k, label]) => (

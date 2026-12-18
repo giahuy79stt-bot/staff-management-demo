@@ -32,7 +32,7 @@ export default async function CardDetailPage({ params }: PageProps<"/the-nhan-vi
   const overallRank = card.overall ? levelToRank(card.overall) : null;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ButtonLink href="/the-nhan-vien" variant="ghost"><ArrowLeft className="size-4" aria-hidden />Tất cả thẻ</ButtonLink>
         <div className="flex flex-wrap gap-2">
@@ -41,7 +41,7 @@ export default async function CardDetailPage({ params }: PageProps<"/the-nhan-vi
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[380px_1fr]">
         <div className="grid content-start justify-items-center gap-3">
           <CardTilt>
             <EmployeeCardFace id="card-detail" data={card} config={card.config} style={tpl?.style} pattern={tpl?.pattern} width={340} />
@@ -51,7 +51,7 @@ export default async function CardDetailPage({ params }: PageProps<"/the-nhan-vi
           </p>
         </div>
 
-        <div className="grid content-start gap-6">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           <Card>
             <CardHeader
               title={<span className="flex flex-wrap items-center gap-2">{card.fullName}{isMine && <Badge tone="primary">Thẻ của tôi</Badge>}</span>}

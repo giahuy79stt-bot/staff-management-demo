@@ -3,22 +3,11 @@ import "server-only";
 import { repo } from "@/server/repositories";
 import { assertCan, canViewEmployee, PermissionError, storeScope, can } from "@/domain/permissions";
 import type { Position, SkillAssessment, SkillLevel, UserAccount } from "@/domain/types";
+import { cellKey, currentLevels } from "@/domain/skills";
 import type { AssessmentInput } from "@/domain/schemas";
 import { levelToRank } from "@/domain/ranking";
 
-/** Khóa cho một ô của bản đồ: nhân viên + kỹ năng + cửa hàng. */
-export const cellKey = (employeeId: string, skillId: string, storeId: string) => `${employeeId}|${skillId}|${storeId}`;
-
-/** Lấy level hiện tại = lần đánh giá mới nhất cho mỗi ô. */
-export function currentLevels(assessments: SkillAssessment[]): Record<string, SkillAssessment> {
-  const out: Record<string, SkillAssessment> = {};
-  for (const a of assessments) {
-    const k = cellKey(a.employeeId, a.skillId, a.storeId);
-    const prev = out[k];
-    if (!prev || a.assessedAt > prev.assessedAt || (a.assessedAt === prev.assessedAt && a.id > prev.id)) out[k] = a;
-  }
-  return out;
-}
+export { cellKey, currentLevels };
 
 /**
  * Đủ điều kiện đảm nhiệm vị trí tại cửa hàng:

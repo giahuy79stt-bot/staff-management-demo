@@ -22,7 +22,7 @@ export default async function NewEmployeePage() {
         crossStores={o.crossStores}
         positions={o.positions}
         managers={o.managers}
-        canSetSalary={can(user, "employee.viewSalary")}
+        canSetSalary={can(user, "employee.editSalary")}
         canNotes={can(user, "employee.viewInternalNotes")}
         cancelHref="/nhan-vien"
       />

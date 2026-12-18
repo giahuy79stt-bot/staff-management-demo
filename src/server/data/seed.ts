@@ -3,6 +3,9 @@
  * Dùng để chạy thử giao diện khi chưa kết nối database.
  */
 import "server-only";
+import { createPayrollSeed, type PayrollData } from "./seed-payroll";
+import type { AccountCode, AccountSession } from "@/server/repositories/types";
+import { DEFAULT_ATTENDANCE, type AttendanceEvent, type AttendanceQrSession, type AttendanceSettings } from "@/domain/attendance/types";
 import type {
   AuditLogEntry,
   CardStat,
@@ -18,13 +21,15 @@ import type {
   LeaveRequest,
   MonthlyLaborCost,
   Position,
-  Shift,
   Skill,
   SkillAssessment,
   SkillLevel,
   Store,
   UserAccount,
 } from "@/domain/types";
+import type { EmployeeChibi } from "@/domain/chibi";
+import { traitsFor, type EmployeeTrait, type TraitId } from "@/domain/tactics/traits";
+import { createSchedulingSeed, type SchedulingData } from "./seed-scheduling";
 
 /** Bộ sinh số giả ngẫu nhiên cố định – mỗi lần chạy ra cùng một bộ dữ liệu. */
 function rng(seed: number) {
@@ -51,7 +56,10 @@ export interface Database {
   assessments: SkillAssessment[];
   certifications: Certification[];
   users: UserAccount[];
-  shifts: Shift[];
+  scheduling: SchedulingData;
+  auth: { credentials: Map<string, string>; /** Tài khoản còn dùng mật khẩu mẫu. */ demo: Set<string>; sessions: AccountSession[]; codes: Map<string, AccountCode>; attempts: { key: string; at: number; ticket: string }[] };
+  payroll: PayrollData;
+  attendance: { settings: AttendanceSettings[]; sessions: AttendanceQrSession[]; events: AttendanceEvent[] };
   leaveRequests: LeaveRequest[];
   laborCosts: MonthlyLaborCost[];
   auditLog: AuditLogEntry[];
@@ -63,6 +71,8 @@ export interface Database {
   cardVersions: CardVersion[];
   employeeBadges: EmployeeBadge[];
   progress: EmployeeProgress[];
+  chibis: EmployeeChibi[];
+  employeeTraits: EmployeeTrait[];
   counters: { employee: number; id: number };
 }
 
@@ -246,29 +256,26 @@ export function createSeedDatabase(): Database {
     });
 
   const users: UserAccount[] = [
-    { id: "u-owner", displayName: "Chủ doanh nghiệp (demo)", role: "OWNER", storeIds: [], active: true },
-    { id: "u-manager-ct", displayName: employees[0].fullName, role: "MANAGER", employeeId: "emp-001", storeIds: ["st-chicken"], active: true },
-    { id: "u-manager-ln", displayName: employees[1].fullName, role: "MANAGER", employeeId: "emp-002", storeIds: ["st-lean", "st-net"], active: true },
-    { id: "u-emp-7", displayName: employees[6].fullName, role: "EMPLOYEE", employeeId: employees[6].id, storeIds: [], active: true },
-    { id: "u-emp-13", displayName: employees[12].fullName, role: "EMPLOYEE", employeeId: employees[12].id, storeIds: [], active: true },
+    { id: "u-owner", username: "chu", activated: true, displayName: "Chủ doanh nghiệp (demo)", role: "OWNER", storeIds: [], active: true },
+    { id: "u-owner-2", username: "dongchu", activated: true, displayName: "Đồng chủ (demo điện thoại)", role: "OWNER", storeIds: [], active: true, simpleMode: true },
+    { id: "u-manager-ct", username: "nv0001", activated: true, displayName: employees[0].fullName, role: "MANAGER", employeeId: "emp-001", storeIds: ["st-chicken"], active: true },
+    { id: "u-manager-ln", username: "nv0002", activated: true, displayName: employees[1].fullName, role: "MANAGER", employeeId: "emp-002", storeIds: ["st-lean", "st-net"], active: true },
+    { id: "u-emp-7", username: "nv0007", activated: true, displayName: employees[6].fullName, role: "EMPLOYEE", employeeId: employees[6].id, storeIds: [], active: true },
+    { id: "u-emp-13", username: "nv0013", activated: true, displayName: employees[12].fullName, role: "EMPLOYEE", employeeId: employees[12].id, storeIds: [], active: true },
+    // Thêm ở Giai đoạn 2 để thử đổi ca giữa hai đồng nghiệp và ca đêm Net Talk.
+    { id: "u-emp-8", username: "nv0008", activated: true, displayName: employees[7].fullName, role: "EMPLOYEE", employeeId: employees[7].id, storeIds: [], active: true },
+    { id: "u-emp-18", username: "nv0018", activated: true, displayName: employees[17].fullName, role: "EMPLOYEE", employeeId: employees[17].id, storeIds: [], active: true },
   ];
 
-  // Ca làm mẫu cho 7 ngày tới (dùng cho Dashboard; module Xếp ca sẽ thay thế).
-  const shifts: Shift[] = [];
-  let sid = 1;
+  // Ca mẫu nay do seed-scheduling.ts tạo. Vòng lặp này chỉ giữ nguyên số lần gọi bộ sinh số,
+  // để dữ liệu mẫu phía dưới (thẻ, hạng, huy hiệu) không đổi so với Giai đoạn 1.
   const working = employees.filter((e) => e.status === "ACTIVE" || e.status === "PROBATION");
   for (let d = 0; d < 7; d++) {
-    const date = iso(addDays(today, d));
     for (const store of stores) {
-      for (const [start, end] of [["08:00", "14:00"], ["14:00", "22:00"]]) {
+      for (let half = 0; half < 2; half++) {
         for (const positionId of store.positionIds.filter((p) => p !== "pos-store-manager").slice(0, 3)) {
           const candidates = working.filter((e) => (e.primaryStoreId === store.id || e.crossStoreIds.includes(store.id)) && e.positionIds.includes(positionId));
-          const filled = candidates.length > 0 && rand() < 0.85;
-          shifts.push({
-            id: `sh-${sid++}`, storeId: store.id, positionId, date, start, end,
-            employeeId: filled ? pick(candidates).id : undefined,
-            status: "PUBLISHED",
-          });
+          if (candidates.length > 0 && rand() < 0.85) pick(candidates);
         }
       }
     }
@@ -406,9 +413,49 @@ export function createSeedDatabase(): Database {
     cards.push({ employeeId: eid, version: 2, config, updatedBy: by, updatedAt: v2At });
   }
 
+  /* ===== LEAN TALK: sữa chua Hy Lạp, trái cây, đồ ăn healthy và Photobooth (Chủ xác nhận 18/12/2026) =====
+     Đặt sau mọi lần gọi bộ sinh số để dữ liệu mẫu Giai đoạn 1 của các cửa hàng khác không đổi. */
+  skills.push(
+    ...[
+      ["sk-yogurt", "Làm sữa chua Hy Lạp", "Đồ ăn healthy"],
+      ["sk-fruit", "Sơ chế, bảo quản trái cây", "Đồ ăn healthy"],
+      ["sk-healthy", "Chế biến món healthy", "Đồ ăn healthy"],
+      ["sk-nutrition", "Tư vấn dinh dưỡng", "Đồ ăn healthy"],
+    ].map(([id, name, category]) => ({ id, name, category, active: true })),
+  );
+  positions.push(
+    { id: "pos-yogurt", name: "Quầy sữa chua, trái cây", description: "Làm sữa chua Hy Lạp, chuẩn bị trái cây và topping", requirements: req(["sk-yogurt", 3], ["sk-fruit", 2], ["sk-food-safety", 2]), active: true },
+    { id: "pos-healthy", name: "Chế biến đồ ăn healthy", description: "Chế biến món healthy theo công thức", requirements: req(["sk-healthy", 3], ["sk-food-safety", 3]), active: true },
+  );
+  const lean = stores.find((s) => s.id === "st-lean")!;
+  lean.type = "HEALTHY_PHOTOBOOTH";
+  lean.positionIds = ["pos-cashier", "pos-yogurt", "pos-healthy", "pos-photobooth", "pos-shift-lead", "pos-store-manager"];
+  const leanStaff: Record<string, [string[], string]> = {
+    // Hai bạn đầu làm được cả khu đồ ăn và Photobooth (đã được đánh giá đủ kỹ năng ở cả hai).
+    "emp-013": [["pos-photobooth", "pos-yogurt"], "Nhân viên đa khu vực"],
+    "emp-014": [["pos-photobooth", "pos-cashier", "pos-yogurt"], "Nhân viên đa khu vực"],
+    "emp-015": [["pos-healthy", "pos-yogurt"], "Nhân viên chế biến healthy"],
+    "emp-016": [["pos-cashier", "pos-healthy"], "Thu ngân kiêm chế biến"],
+  };
+  for (const e of employees) if (leanStaff[e.id]) [e.positionIds, e.jobTitle] = leanStaff[e.id];
+
+  // Nhóm năng lực mẫu: nhóm chính của vị trí đang giữ, vài người có thêm nhóm hỗ trợ. Người thật do quản lý đánh giá.
+  const employeeTraits: EmployeeTrait[] = employees.flatMap((e, i) => {
+    const ids = new Set<TraitId>(e.positionIds.map((p) => traitsFor(p)[0]));
+    if (i % 3 === 0) ids.add(traitsFor(e.positionIds[0])[1]);
+    if (e.positionIds.length > 2) ids.add("FLEX");
+    return [...ids].map((trait) => ({ id: `tr-${e.id}-${trait}`, employeeId: e.id, trait, assessedBy: e.primaryStoreId === "st-chicken" ? "u-manager-ct" : "u-manager-ln", assessedAt: now }));
+  });
+
+  const scheduling = createSchedulingSeed({ stores, positions, skills, employees, assessments, leaveRequests });
+
   return {
-    stores, positions, skills, employees, assessments, certifications, users, shifts, leaveRequests, laborCosts,
-    cardStats, statProfiles, rankChanges, cardTemplates, cards, cardVersions, employeeBadges, progress,
+    stores, positions, skills, employees, assessments, certifications, users, scheduling,
+    attendance: { settings: stores.map((s) => ({ storeId: s.id, ...DEFAULT_ATTENDANCE })), sessions: [], events: [] },
+    payroll: createPayrollSeed(employees),
+    auth: { credentials: new Map(), demo: new Set(users.map((u) => u.id)), sessions: [], codes: new Map(), attempts: [] },
+    leaveRequests, laborCosts,
+    cardStats, statProfiles, rankChanges, cardTemplates, cards, cardVersions, employeeBadges, progress, chibis: [], employeeTraits,
     auditLog: [],
     counters: { employee: employees.length, id: 1000 },
   };

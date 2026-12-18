@@ -9,6 +9,7 @@ import {
   templateSchema,
 } from "@/domain/schemas";
 import { PermissionError } from "@/domain/permissions";
+import { repo } from "@/server/repositories";
 import { requireUser } from "@/server/auth/session";
 import {
   proposeRank,
@@ -48,7 +49,7 @@ export async function saveCardAction(_: FormState, formData: FormData): Promise<
   const parsed = cardSaveSchema.safeParse({ employeeId: formData.get("employeeId") ?? "", note: formData.get("note") ?? "", config });
   if (!parsed.success) return { ok: false, message: "Vui lòng kiểm tra lại thông tin thẻ.", errors: fieldErrors(parsed.error) };
   try {
-    const saved = await saveCard(user, parsed.data);
+    const saved = await repo.atomic(() => saveCard(user, parsed.data));
     refresh(parsed.data.employeeId);
     return { ok: true, message: `Đã lưu thẻ vào hồ sơ – phiên bản ${saved.version}.`, ts: Date.now() };
   } catch (e) {
@@ -61,7 +62,7 @@ export async function proposeRankAction(_: FormState, formData: FormData): Promi
   const parsed = rankProposalSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: "Dữ liệu chưa hợp lệ.", errors: fieldErrors(parsed.error) };
   try {
-    const created = await proposeRank(user, parsed.data);
+    const created = await repo.atomic(() => proposeRank(user, parsed.data));
     refresh(parsed.data.employeeId);
     return {
       ok: true,
@@ -82,7 +83,7 @@ export async function reviewRankAction(_: FormState, formData: FormData): Promis
   });
   if (!parsed.success) return { ok: false, message: "Dữ liệu chưa hợp lệ.", errors: fieldErrors(parsed.error) };
   try {
-    const updated = await reviewRank(user, parsed.data);
+    const updated = await repo.atomic(() => reviewRank(user, parsed.data));
     refresh(updated.employeeId);
     return { ok: true, ts: Date.now(), message: updated.status === "APPROVED" ? "Đã duyệt thay đổi hạng." : "Đã từ chối đề xuất." };
   } catch (e) {
@@ -102,7 +103,7 @@ export async function saveTemplateAction(_: FormState, formData: FormData): Prom
   });
   if (!parsed.success) return { ok: false, message: "Dữ liệu chưa hợp lệ.", errors: fieldErrors(parsed.error) };
   try {
-    await saveTemplate(user, parsed.data);
+    await repo.atomic(() => saveTemplate(user, parsed.data));
     refresh();
     return { ok: true, ts: Date.now(), message: parsed.data.id ? "Đã lưu mẫu thẻ." : "Đã thêm mẫu thẻ." };
   } catch (e) {
@@ -119,7 +120,7 @@ export async function saveStatProfileAction(_: FormState, formData: FormData): P
   });
   if (!parsed.success) return { ok: false, message: "Dữ liệu chưa hợp lệ.", errors: fieldErrors(parsed.error) };
   try {
-    await saveStatProfile(user, parsed.data);
+    await repo.atomic(() => saveStatProfile(user, parsed.data));
     refresh();
     return { ok: true, ts: Date.now(), message: "Đã lưu bộ chỉ số." };
   } catch (e) {
@@ -132,7 +133,7 @@ export async function removeStatProfileAction(_: FormState, formData: FormData):
   const id = String(formData.get("id") ?? "");
   if (!id) return { ok: false, message: "Thiếu bộ chỉ số." };
   try {
-    await removeStatProfile(user, id);
+    await repo.atomic(() => removeStatProfile(user, id));
     refresh();
     return { ok: true, ts: Date.now(), message: "Đã bỏ bộ chỉ số riêng – vị trí này dùng lại bộ mặc định của cửa hàng." };
   } catch (e) {

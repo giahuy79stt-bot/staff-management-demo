@@ -12,7 +12,7 @@ export type Gender = "MALE" | "FEMALE" | "OTHER";
 export type ContractType = "FULL_TIME" | "PART_TIME" | "PROBATION" | "SEASONAL";
 /** Mixed: lương giờ, lương tháng, hoặc kết hợp (đã chốt cho giai đoạn Payroll). */
 export type PayType = "HOURLY" | "MONTHLY" | "MIXED";
-export type StoreType = "RESTAURANT" | "PHOTOBOOTH" | "GAMING";
+export type StoreType = "RESTAURANT" | "PHOTOBOOTH" | "HEALTHY_PHOTOBOOTH" | "GAMING";
 export type SkillLevel = 1 | 2 | 3 | 4 | 5;
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6; // 0 = Thứ 2 ... 6 = Chủ nhật
 
@@ -78,6 +78,8 @@ export interface Employee {
   /** Mức lương theo hợp đồng (VND). Dữ liệu nhạy cảm – chỉ OWNER xem. */
   contractSalary: number;
   status: EmployeeStatus;
+  /** Có giá trị = đã xóa khỏi danh sách. Giữ lại để lịch sử vẫn đúng tên và để khôi phục. */
+  removal?: { at: string; by: string; previousStatus: EmployeeStatus; lockedAccountId?: string };
   availability: AvailabilitySlot[];
   preferredShifts: string;
   documents: ContractDocument[];
@@ -109,6 +111,13 @@ export interface Certification {
 
 export interface UserAccount {
   id: string;
+  /** Duy nhất, chữ thường. Thường là mã nhân viên hoặc số điện thoại. Mật khẩu KHÔNG nằm ở đây. */
+  username: string;
+  /** Đã tự đặt mật khẩu lần đầu. */
+  activated: boolean;
+  lastLoginAt?: string;
+  /** Đang chờ người quản lý cấp mã đặt lại mật khẩu. */
+  resetRequestedAt?: string;
   displayName: string;
   role: Role;
   /** Hồ sơ nhân viên gắn với tài khoản (nếu có). */
@@ -118,22 +127,11 @@ export interface UserAccount {
   /** Quản lý được chủ cấp quyền duyệt hạng D/C/B/A/S (trong cửa hàng được giao). */
   canApproveRanks?: boolean;
   active: boolean;
+  /** Mở giao diện đơn giản (ưu tiên điện thoại) thay cho trang Tổng quan. */
+  simpleMode?: boolean;
 }
 
-/* ----- Dữ liệu chuẩn bị cho các module sau (Xếp ca, Chấm công, Lương) ----- */
-
-export type ShiftStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "PUBLISHED";
-
-export interface Shift {
-  id: string;
-  storeId: string;
-  positionId: string;
-  date: string; // YYYY-MM-DD
-  start: string; // HH:mm
-  end: string;
-  employeeId?: string; // chưa có người = ca thiếu
-  status: ShiftStatus;
-}
+/* ----- Nghỉ phép, chi phí, nhật ký (kiểu của module Xếp ca: src/domain/scheduling/types.ts) ----- */
 
 export type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED";
 
@@ -146,6 +144,8 @@ export interface LeaveRequest {
   reason: string;
   status: LeaveStatus;
   createdAt: string;
+  decidedBy?: string;
+  decidedAt?: string;
 }
 
 export interface MonthlyLaborCost {
@@ -162,6 +162,9 @@ export interface AuditLogEntry {
   entity: string;
   entityId: string;
   summary: string;
+  /** Giá trị trước và sau khi thay đổi (nếu có). */
+  before?: unknown;
+  after?: unknown;
 }
 
 /* ----- EMPLOYEE CARD STUDIO + XẾP HẠNG D/C/B/A/S ----- */

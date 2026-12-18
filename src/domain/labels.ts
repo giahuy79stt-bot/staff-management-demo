@@ -6,9 +6,10 @@ import type {
   LeaveStatus,
   PayType,
   Role,
-  ShiftStatus,
   StoreType,
 } from "./types";
+import type { AssignmentSource, RequestStatus, ScheduleStatus, ShiftKind, SwapStatus } from "./scheduling/types";
+import type { BudgetStatus } from "./scheduling/cost";
 
 export const ROLE_LABEL: Record<Role, string> = {
   OWNER: "Chủ doanh nghiệp",
@@ -45,14 +46,53 @@ export const PAY_TYPE_LABEL: Record<PayType, string> = {
 export const STORE_TYPE_LABEL: Record<StoreType, string> = {
   RESTAURANT: "Nhà hàng",
   PHOTOBOOTH: "Photobooth",
+  HEALTHY_PHOTOBOOTH: "Sữa chua Hy Lạp, đồ ăn healthy & Photobooth",
   GAMING: "Gaming center",
 };
 
-export const SHIFT_STATUS_LABEL: Record<ShiftStatus, string> = {
+export const SCHEDULE_STATUS_LABEL: Record<ScheduleStatus, string> = {
   DRAFT: "Nháp",
+  PROPOSED: "Đề xuất",
   PENDING_APPROVAL: "Chờ duyệt",
   APPROVED: "Đã duyệt",
   PUBLISHED: "Đã công bố",
+};
+
+export const SHIFT_KIND_LABEL: Record<ShiftKind, string> = {
+  MORNING: "Ca sáng",
+  AFTERNOON: "Ca chiều",
+  EVENING: "Ca tối",
+  CUSTOM: "Ca tùy chỉnh",
+};
+
+export const SOURCE_LABEL: Record<AssignmentSource, string> = {
+  SUGGESTED: "Hệ thống đề xuất",
+  MANUAL: "Xếp tay",
+  COPIED: "Sao chép tuần trước",
+  SWAP: "Đổi ca",
+};
+
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
+  PENDING: "Chờ duyệt",
+  APPROVED: "Đã duyệt",
+  REJECTED: "Từ chối",
+  CANCELLED: "Đã hủy",
+};
+
+export const SWAP_STATUS_LABEL: Record<SwapStatus, string> = {
+  PENDING_PEER: "Chờ đồng nghiệp",
+  PENDING_MANAGER: "Chờ quản lý duyệt",
+  APPROVED: "Đã duyệt",
+  REJECTED: "Quản lý từ chối",
+  DECLINED: "Đồng nghiệp từ chối",
+  CANCELLED: "Đã hủy",
+};
+
+export const BUDGET_LABEL: Record<BudgetStatus, string> = {
+  NONE: "Chưa đặt ngân sách",
+  WITHIN: "Trong ngân sách",
+  NEAR: "Gần chạm ngân sách",
+  OVER: "Vượt ngân sách",
 };
 
 export const LEAVE_STATUS_LABEL: Record<LeaveStatus, string> = {

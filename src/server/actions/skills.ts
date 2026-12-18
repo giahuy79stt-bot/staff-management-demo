@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { assessmentInputSchema, fieldErrors } from "@/domain/schemas";
 import { PermissionError } from "@/domain/permissions";
+import { repo } from "@/server/repositories";
 import { requireUser } from "@/server/auth/session";
 import { addAssessment } from "@/server/services/skills";
 import type { FormState } from "./employees";
@@ -11,7 +12,7 @@ export async function addAssessmentAction(_: FormState, formData: FormData): Pro
   const parsed = assessmentInputSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { ok: false, message: "Dữ liệu chưa hợp lệ.", errors: fieldErrors(parsed.error) };
   try {
-    await addAssessment(user, parsed.data);
+    await repo.atomic(() => addAssessment(user, parsed.data));
   } catch (e) {
     if (e instanceof PermissionError) return { ok: false, message: e.message };
     console.error(e);

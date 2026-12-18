@@ -2,7 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { employeeInputSchema, fieldErrors } from "@/domain/schemas";
-import { PermissionError } from "@/domain/permissions";
+import { can, PermissionError } from "@/domain/permissions";
+import type { UserAccount } from "@/domain/types";
+import { repo } from "@/server/repositories";
 import { requireUser } from "@/server/auth/session";
 import { createEmployee, updateEmployee } from "@/server/services/employees";
 
@@ -28,7 +30,7 @@ function submitted(formData: FormData): Record<string, string | string[]> {
   return out;
 }
 
-function parse(formData: FormData) {
+function parse(user: UserAccount, formData: FormData) {
   const salary = formData.get("contractSalary");
   const notes = formData.get("internalNotes");
   const avatar = formData.get("avatarDataUrl");
@@ -47,7 +49,8 @@ function parse(formData: FormData) {
     positionIds: formData.getAll("positionIds").map(String),
     directManagerId: String(formData.get("directManagerId") ?? "") || undefined,
     contractType: formData.get("contractType"),
-    payType: formData.get("payType"),
+    // Form của người không được sửa lương không có ô này; có gửi lên thì dịch vụ sẽ từ chối.
+    payType: formData.get("payType") ?? (can(user, "employee.editSalary") ? null : undefined),
     contractSalary: salary === null || salary === "" ? undefined : salary,
     status: formData.get("status"),
     preferredShifts: formData.get("preferredShifts") ?? "",
@@ -64,11 +67,11 @@ function failure(e: unknown, formData: FormData): FormState {
 
 export async function createEmployeeAction(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = parse(formData);
+  const parsed = parse(user, formData);
   if (!parsed.success) return { ok: false, message: "Vui lòng kiểm tra lại các ô được đánh dấu.", errors: fieldErrors(parsed.error), values: submitted(formData), ts: Date.now() };
   let id: string;
   try {
-    id = (await createEmployee(user, parsed.data)).id;
+    id = (await repo.atomic(() => createEmployee(user, parsed.data))).id;
   } catch (e) {
     return failure(e, formData);
   }
@@ -78,10 +81,10 @@ export async function createEmployeeAction(_: FormState, formData: FormData): Pr
 
 export async function updateEmployeeAction(id: string, _: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = parse(formData);
+  const parsed = parse(user, formData);
   if (!parsed.success) return { ok: false, message: "Vui lòng kiểm tra lại các ô được đánh dấu.", errors: fieldErrors(parsed.error), values: submitted(formData), ts: Date.now() };
   try {
-    await updateEmployee(user, id, parsed.data);
+    await repo.atomic(() => updateEmployee(user, id, parsed.data));
   } catch (e) {
     return failure(e, formData);
   }

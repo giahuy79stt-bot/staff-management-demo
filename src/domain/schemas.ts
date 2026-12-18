@@ -5,46 +5,48 @@ const date = z
   .string({ error: "Vui lòng nhập ngày." })
   .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Ngày không hợp lệ." });
 
-export const employeeInputSchema = z
-  .object({
-    fullName: z
-      .string()
-      .trim()
-      .min(2, { error: "Họ tên phải có ít nhất 2 ký tự." })
-      .max(80, { error: "Họ tên tối đa 80 ký tự." }),
-    avatarDataUrl: z
-      .string()
-      .max(300_000, { error: "Ảnh đại diện quá lớn (tối đa khoảng 200KB)." })
-      .refine((v) => v === "" || v.startsWith("data:image/"), { error: "Ảnh không hợp lệ." })
-      .optional(),
-    birthDate: date,
-    gender: z.enum(["MALE", "FEMALE", "OTHER"], { error: "Vui lòng chọn giới tính." }),
-    phone: z
-      .string()
-      .trim()
-      .regex(/^0\d{9,10}$/, { error: "Số điện thoại gồm 10–11 số, bắt đầu bằng 0." }),
-    email: z.union([z.literal(""), z.email({ error: "Email không hợp lệ." })]),
-    address: z.string().trim().max(200, { error: "Địa chỉ tối đa 200 ký tự." }),
-    startDate: date,
-    primaryStoreId: z.string().min(1, { error: "Vui lòng chọn cửa hàng chính." }),
-    crossStoreIds: z.array(z.string()),
-    jobTitle: z.string().trim().min(2, { error: "Vui lòng nhập chức vụ." }).max(60),
-    positionIds: z.array(z.string()).min(1, { error: "Chọn ít nhất một vị trí công việc." }),
-    directManagerId: z.string().optional(),
-    contractType: z.enum(["FULL_TIME", "PART_TIME", "PROBATION", "SEASONAL"], {
-      error: "Vui lòng chọn loại hợp đồng.",
-    }),
-    payType: z.enum(["HOURLY", "MONTHLY", "MIXED"], { error: "Vui lòng chọn hình thức trả lương." }),
-    contractSalary: z.coerce
-      .number({ error: "Mức lương phải là số." })
-      .int({ error: "Mức lương phải là số nguyên." })
-      .min(0, { error: "Mức lương không được âm." })
-      .max(1_000_000_000, { error: "Mức lương quá lớn." })
-      .optional(),
-    status: z.enum(["PROBATION", "ACTIVE", "ON_LEAVE", "RESIGNED"], { error: "Vui lòng chọn trạng thái." }),
-    preferredShifts: z.string().trim().max(200),
-    internalNotes: z.string().trim().max(1000).optional(),
-  })
+const employeeFields = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, { error: "Họ tên phải có ít nhất 2 ký tự." })
+    .max(80, { error: "Họ tên tối đa 80 ký tự." }),
+  avatarDataUrl: z
+    .string()
+    .max(300_000, { error: "Ảnh đại diện quá lớn (tối đa khoảng 200KB)." })
+    .refine((v) => v === "" || v.startsWith("data:image/"), { error: "Ảnh không hợp lệ." })
+    .optional(),
+  birthDate: date,
+  gender: z.enum(["MALE", "FEMALE", "OTHER"], { error: "Vui lòng chọn giới tính." }),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^0\d{9,10}$/, { error: "Số điện thoại gồm 10–11 số, bắt đầu bằng 0." }),
+  email: z.union([z.literal(""), z.email({ error: "Email không hợp lệ." })]),
+  address: z.string().trim().max(200, { error: "Địa chỉ tối đa 200 ký tự." }),
+  startDate: date,
+  primaryStoreId: z.string().min(1, { error: "Vui lòng chọn cửa hàng chính." }),
+  crossStoreIds: z.array(z.string()),
+  jobTitle: z.string().trim().min(2, { error: "Vui lòng nhập chức vụ." }).max(60),
+  positionIds: z.array(z.string()).min(1, { error: "Chọn ít nhất một vị trí công việc." }),
+  directManagerId: z.string().optional(),
+  contractType: z.enum(["FULL_TIME", "PART_TIME", "PROBATION", "SEASONAL"], {
+    error: "Vui lòng chọn loại hợp đồng.",
+  }),
+  /** Bỏ trống = người gửi không có quyền sửa lương (xem services/employees.ts). */
+  payType: z.enum(["HOURLY", "MONTHLY", "MIXED"], { error: "Vui lòng chọn hình thức trả lương." }).optional(),
+  contractSalary: z.coerce
+    .number({ error: "Mức lương phải là số." })
+    .int({ error: "Mức lương phải là số nguyên." })
+    .min(0, { error: "Mức lương không được âm." })
+    .max(1_000_000_000, { error: "Mức lương quá lớn." })
+    .optional(),
+  status: z.enum(["PROBATION", "ACTIVE", "ON_LEAVE", "RESIGNED"], { error: "Vui lòng chọn trạng thái." }),
+  preferredShifts: z.string().trim().max(200),
+  internalNotes: z.string().trim().max(1000).optional(),
+});
+
+export const employeeInputSchema = employeeFields
   .refine((v) => v.startDate >= v.birthDate, {
     error: "Ngày bắt đầu làm phải sau ngày sinh.",
     path: ["startDate"],
@@ -55,6 +57,15 @@ export const employeeInputSchema = z
   }));
 
 export type EmployeeInput = z.infer<typeof employeeInputSchema>;
+
+/** Biểu mẫu ngắn của giao diện đơn giản. */
+export const quickEmployeeSchema = z.object({
+  id: z.string().optional(),
+  ...employeeFields.pick({ fullName: true, phone: true, birthDate: true, gender: true, primaryStoreId: true, crossStoreIds: true, positionIds: true, contractType: true, payType: true, contractSalary: true }).shape,
+  /** Người này đã biết làm các vị trí được chọn. */
+  trained: z.boolean(),
+});
+export type QuickEmployeeInput = z.infer<typeof quickEmployeeSchema>;
 
 export const assessmentInputSchema = z.object({
   employeeId: z.string().min(1),
@@ -72,6 +83,7 @@ export const accountUpdateSchema = z.object({
   storeIds: z.array(z.string()),
   active: z.boolean(),
   canApproveRanks: z.boolean().default(false),
+  simpleMode: z.boolean().default(false),
 });
 
 /* ----- Employee Card Studio ----- */

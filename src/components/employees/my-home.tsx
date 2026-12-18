@@ -1,4 +1,5 @@
 import { CalendarDays } from "lucide-react";
+import { ReminderBanner } from "@/components/scheduling/reminder-banner";
 import { getMyHome } from "@/server/services/dashboard";
 import { PageHeader, Card, CardHeader } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
@@ -16,8 +17,9 @@ export async function MyHome({ user }: { user: UserAccount }) {
         subtitle="Lịch làm đã công bố của bạn trong 2 tuần tới"
         actions={employee && <ButtonLink href={`/nhan-vien/${employee.id}`} variant="secondary">Xem hồ sơ của tôi</ButtonLink>}
       />
+      <ReminderBanner user={user} />
       <Card>
-        <CardHeader title="Lịch làm của tôi" subtitle="Đăng ký ca, đổi ca, xin nghỉ sẽ có ở module Xếp ca" />
+        <CardHeader title="Lịch làm của tôi" action={<div className="flex flex-wrap gap-2"><ButtonLink href="/dang-ky-lich" className="px-3 py-1.5">Đăng ký lịch</ButtonLink><ButtonLink href="/lich-cua-toi" variant="secondary" className="px-3 py-1.5">Xem và đổi ca</ButtonLink></div>} />
         {myShifts.length === 0 ? (
           <EmptyState title="Chưa có ca nào được công bố" description="Khi quản lý công bố lịch, ca của bạn sẽ hiện ở đây." />
         ) : (

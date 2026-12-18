@@ -16,6 +16,7 @@ export function AccountRow({ account, stores, isSelf }: { account: UserAccount; 
         <Avatar name={account.displayName} size={36} />
         <div>
           <p className="font-medium">{account.displayName}{isSelf && <span className="ml-1 text-xs text-muted">(bạn)</span>}</p>
+          <p className="text-xs text-muted">{account.username}</p>
           {state.message && <p className={`text-xs ${state.ok ? "text-xp" : "text-danger"}`} role="status">{state.message}</p>}
         </div>
       </div>
@@ -35,6 +36,12 @@ export function AccountRow({ account, stores, isSelf }: { account: UserAccount; 
         <input type="checkbox" name="canApproveRanks" defaultChecked={!!account.canApproveRanks} disabled={role !== "MANAGER"} className="size-4 accent-[var(--primary)]" />
         Duyệt hạng
       </label>
+      {role === "OWNER" && (
+        <label className="flex items-center gap-1.5 text-sm" title="Mở thẳng giao diện chữ to, ít nút, dành cho điện thoại. Quyền không thay đổi.">
+          <input type="checkbox" name="simpleMode" defaultChecked={!!account.simpleMode} className="size-4 accent-[var(--primary)]" />
+          Giao diện đơn giản
+        </label>
+      )}
       <label className="flex items-center gap-1.5 text-sm">
         <input type="checkbox" name="active" defaultChecked={account.active} disabled={isSelf} className="size-4 accent-[var(--primary)]" />
         Hoạt động

@@ -1,9 +1,18 @@
+import { ProfileCard } from "@/components/payroll/profile-card";
+import { getProfiles } from "@/server/services/payroll/config";
+import { vnNow } from "@/domain/scheduling/time";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, Phone, Mail, MapPin, Cake, CalendarDays, FileText, Award, Layers, ShieldCheck } from "lucide-react";
 import { requireUser } from "@/server/auth/session";
 import { canEdit, getEmployee } from "@/server/services/employees";
+import { viewSalary } from "@/server/services/salary";
+import { removalImpact } from "@/server/services/employee-removal";
+import { getFaces } from "@/server/services/people";
+import { RemoveEmployee, RestoreEmployee } from "@/components/employees/remove-employee";
+import { TraitsEditor } from "@/components/employees/traits-editor";
+import { Chibi } from "@/components/chibi/chibi";
 import { getEmployeeSkillSummary } from "@/server/services/skills";
 import { repo } from "@/server/repositories";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -16,7 +25,7 @@ import { RankChip } from "@/components/ui/rank";
 import { EmployeeCardFace } from "@/components/cards/employee-card";
 import { getCardDetail } from "@/server/services/cards";
 import { levelToRank } from "@/domain/ranking";
-import { can } from "@/domain/permissions";
+import { can, canViewSalary } from "@/domain/permissions";
 import { CONTRACT_LABEL, GENDER_LABEL, PAY_TYPE_LABEL, WEEKDAY_LABEL } from "@/domain/labels";
 import { formatDate, formatVnd, tenure } from "@/lib/format";
 
@@ -40,14 +49,18 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
   const user = await requireUser();
   const e = await getEmployee(user, id);
   if (!e) notFound();
-  const [editable, skills, stores, positions, manager, cardDetail] = await Promise.all([
+  const [editable, skills, stores, positions, manager, cardDetail, salary, faces, impact] = await Promise.all([
     canEdit(user, id),
     getEmployeeSkillSummary(id),
     repo.stores.list(),
     repo.positions.list(),
     e.directManagerId ? repo.employees.get(e.directManagerId) : Promise.resolve(undefined),
     can(user, "card.view") ? getCardDetail(user, id) : Promise.resolve(null),
+    canViewSalary(user, id) ? viewSalary(user, id) : Promise.resolve(null),
+    getFaces([id]),
+    can(user, "employee.remove") && !e.removal && user.employeeId !== id ? removalImpact(user, id) : null,
   ]);
+  const payProfiles = salary ? await getProfiles(user, e.id) : null;
   const cardTpl = cardDetail?.templates.find((t) => t.id === cardDetail.card.config.templateId);
   const store = (sid: string) => stores.find((s) => s.id === sid);
   const primary = store(e.primaryStoreId);
@@ -58,6 +71,12 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
       {sp.moi && <Notice tone="success">Đã thêm nhân viên {e.code} thành công.</Notice>}
       {sp["da-luu"] && <Notice tone="success">Đã lưu thay đổi hồ sơ.</Notice>}
 
+      {e.removal && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4 text-sm">
+          <p className="min-w-0 flex-1 basis-60">Nhân viên này đã bị xóa ngày {formatDate(e.removal.at.slice(0, 10))}. Hồ sơ chỉ để xem. Khôi phục sẽ mở lại hồ sơ và tài khoản, nhưng không xếp lại các ca cũ.</p>
+          <RestoreEmployee id={e.id} />
+        </div>
+      )}
       <Card className="relative overflow-hidden">
         <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-r from-primary/30 via-primary/10 to-xp/20" aria-hidden />
         <div className="relative flex flex-wrap items-end gap-5 p-6 pt-12">
@@ -110,11 +129,13 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
           <CardHeader title="Hợp đồng và lương" />
           <div className="grid gap-4 p-5">
             <Info icon={FileText} label="Loại hợp đồng" value={CONTRACT_LABEL[e.contractType]} />
-            <Info icon={FileText} label="Hình thức trả lương" value={PAY_TYPE_LABEL[e.payType]} />
-            {e.contractSalary !== undefined ? (
-              <Info icon={FileText} label={e.payType === "HOURLY" ? "Mức lương / giờ" : "Mức lương theo hợp đồng"} value={e.contractSalary ? formatVnd(e.contractSalary) : "Chưa cập nhật"} />
+            {salary ? (
+              <>
+              <Info icon={FileText} label="Hình thức trả lương" value={salary.contractSalary ? PAY_TYPE_LABEL[salary.payType] : "Chưa cập nhật"} />
+              <Info icon={FileText} label={salary.payType === "HOURLY" ? "Mức lương / giờ" : "Mức lương theo hợp đồng"} value={salary.contractSalary ? formatVnd(salary.contractSalary) : "Chưa cập nhật"} />
+              </>
             ) : (
-              <p className="text-xs text-muted">Mức lương chỉ Chủ doanh nghiệp và chính nhân viên xem được.</p>
+              <p className="text-xs text-muted">Mức lương chỉ chủ doanh nghiệp, quản lý và chính nhân viên xem được.</p>
             )}
             {e.documents && (
               <div>
@@ -130,6 +151,13 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
           </div>
         </Card>
       </div>
+
+      {payProfiles && (
+        <Card>
+          <CardHeader title="Hồ sơ lương" subtitle="Dùng để tính bảng lương. Mỗi lần đổi là một phiên bản có ngày hiệu lực." />
+          <ProfileCard key={payProfiles.length} employeeId={e.id} profiles={payProfiles} today={vnNow().date} canEdit={can(user, "employee.editSalary") && !e.removal} />
+        </Card>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -148,6 +176,10 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
           )}
         </Card>
         <div className="grid content-start gap-6">
+          <Card>
+            <CardHeader title="Nhóm năng lực" subtitle="Quản lý đánh giá, dùng trong Staff Tactics" action={<Chibi config={faces[id].chibi} title={`Chibi của ${e.fullName}`} className="h-16 w-auto" />} />
+            <TraitsEditor employeeId={e.id} initial={faces[id].traits} editable={editable && can(user, "skill.assess") && user.employeeId !== e.id} />
+          </Card>
           {cardDetail && (
             <Card>
               <CardHeader
@@ -200,6 +232,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: PageP
           <p className="whitespace-pre-wrap p-5 text-sm">{e.internalNotes || "Chưa có ghi chú."}</p>
         </Card>
       )}
+      {impact && <div className="justify-self-start"><RemoveEmployee id={e.id} name={e.fullName} shifts={impact.shifts} /></div>}
     </div>
   );
 }

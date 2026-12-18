@@ -56,6 +56,11 @@ export function currentRanks(changes: RankChange[]): Record<string, RankChange> 
   return out;
 }
 
+/** Hạng tổng đã duyệt của từng nhân viên (1–5). Người chưa có hạng thì không có trong kết quả. */
+export async function overallLevels(): Promise<Record<string, number>> {
+  return Object.fromEntries(Object.values(currentRanks(await repo.rankChanges.list())).filter((c) => c.target === OVERALL).map((c) => [c.employeeId, c.toLevel]));
+}
+
 /** Bộ chỉ số của nhân viên: ưu tiên bộ riêng theo vị trí, sau đó bộ mặc định của cửa hàng chính. */
 export function statIdsFor(e: Pick<Employee, "primaryStoreId" | "positionIds">, profiles: StatProfile[]): string[] {
   const byPosition = e.positionIds

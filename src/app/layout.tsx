@@ -17,6 +17,8 @@ const heading = Chakra_Petch({
 });
 
 export const metadata: Metadata = {
+  // Ứng dụng nội bộ: không cho công cụ tìm kiếm lập chỉ mục.
+  robots: { index: false, follow: false },
   title: { default: "Staff Management System", template: "%s · Staff Management" },
   description: "Hệ thống quản lý nhân sự tập trung cho Chicken Talk, Lean Talk, Net Talk",
 };

@@ -11,18 +11,25 @@ export type Permission =
   | "employee.viewStore" // xem nhân viên cửa hàng được giao
   | "employee.create"
   | "employee.update"
+  | "employee.remove" // xóa (ẩn) và khôi phục nhân viên – chỉ OWNER
   | "employee.viewSensitive" // ngày sinh, địa chỉ, tài liệu hợp đồng
-  | "employee.viewSalary" // mức lương hợp đồng
+  | "employee.viewSalary" // xem mức lương của MỌI nhân viên, mọi cửa hàng (mỗi lần xem đều ghi nhật ký)
+  | "employee.editSalary" // đặt hoặc sửa mức lương, hình thức trả lương (chỉ OWNER)
+  | "finance.view" // ngân sách nhân sự và báo cáo chi phí tháng
   | "employee.viewInternalNotes"
   | "skill.view"
   | "skill.assess"
   | "store.view"
   | "store.manage"
   | "access.manage"
+  | "account.manage" // tạo, khóa, cấp mã tài khoản nhân viên (quản lý: cửa hàng được giao)
   | "schedule.create"
   | "schedule.approve"
-  | "payroll.propose"
-  | "payroll.approve"
+  | "schedule.policy" // quy định lao động, trọng số, ngân sách, giờ nhắc
+  | "attendance.manage" // xem, sửa giờ chấm công và mở màn hình QR (quản lý: cửa hàng được giao)
+  | "payroll.review" // xem bảng lương, cấu hình lương để rà soát và gửi ý kiến cho Chủ
+  | "payroll.configure" // đặt hệ số, ngày lễ, quy tắc tính lương (chỉ Chủ)
+  | "payroll.approve" // tạo kỳ, tính, duyệt, ghi nhận thanh toán (chỉ Chủ)
   | "card.view" // xem Employee Card của mọi nhân viên (chỉ thông tin không nhạy cảm)
   | "card.edit" // tạo, sửa thẻ (trong phạm vi cửa hàng)
   | "card.manage" // quản lý mẫu thẻ và bộ chỉ số
@@ -36,17 +43,24 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "employee.viewStore",
     "employee.create",
     "employee.update",
+    "employee.remove",
     "employee.viewSensitive",
     "employee.viewSalary",
+    "employee.editSalary",
+    "finance.view",
     "employee.viewInternalNotes",
     "skill.view",
     "skill.assess",
     "store.view",
     "store.manage",
     "access.manage",
+    "account.manage",
     "schedule.create",
     "schedule.approve",
-    "payroll.propose",
+    "schedule.policy",
+    "attendance.manage",
+    "payroll.review",
+    "payroll.configure",
     "payroll.approve",
     "card.view",
     "card.edit",
@@ -61,12 +75,17 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "employee.update",
     "employee.viewSensitive",
     "employee.viewInternalNotes",
-    // Chưa có quyết định của chủ: quản lý KHÔNG xem mức lương (mặc định an toàn).
+    // Chủ quyết định 18/12/2026: quản lý XEM được lương mọi nhân viên, không giới hạn cửa hàng.
+    // Chỉ là quyền xem – không gồm sửa lương, phụ cấp, thưởng, khấu trừ hay bảng lương, và không mở thêm hồ sơ cá nhân ngoài cửa hàng được giao.
+    "employee.viewSalary",
     "skill.view",
     "skill.assess",
     "store.view",
+    "account.manage",
     "schedule.create",
-    "payroll.propose",
+    // Chủ quyết định 19/12/2026: quản lý tự sửa giờ chấm công, không cần chủ duyệt. Vẫn bắt buộc lý do và lưu lịch sử.
+    "attendance.manage",
+    "payroll.review",
     "card.view",
     "card.edit",
     "rank.propose",
@@ -81,18 +100,25 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   "employee.viewStore": "Xem nhân viên cửa hàng được giao",
   "employee.create": "Thêm nhân viên",
   "employee.update": "Sửa hồ sơ nhân viên",
+  "employee.remove": "Xóa và khôi phục nhân viên",
   "employee.viewSensitive": "Xem thông tin cá nhân nhạy cảm",
-  "employee.viewSalary": "Xem mức lương hợp đồng",
+  "employee.viewSalary": "Xem mức lương của mọi nhân viên (có ghi nhật ký)",
+  "employee.editSalary": "Đặt và sửa mức lương, hình thức trả lương",
+  "finance.view": "Xem ngân sách và biểu đồ chi phí tháng",
   "employee.viewInternalNotes": "Xem ghi chú nội bộ",
   "skill.view": "Xem Skill Matrix",
   "skill.assess": "Đánh giá kỹ năng",
   "store.view": "Xem cửa hàng",
   "store.manage": "Quản lý cửa hàng",
-  "access.manage": "Quản lý tài khoản và phân quyền",
-  "schedule.create": "Xếp lịch (giai đoạn sau)",
-  "schedule.approve": "Duyệt lịch (giai đoạn sau)",
-  "payroll.propose": "Đề xuất bảng lương (giai đoạn sau)",
-  "payroll.approve": "Duyệt bảng lương (giai đoạn sau)",
+  "access.manage": "Đặt vai trò và phạm vi cửa hàng",
+  "account.manage": "Tạo, khóa, cấp mã tài khoản nhân viên",
+  "schedule.create": "Xếp lịch, xử lý đăng ký và đổi ca",
+  "schedule.approve": "Duyệt và công bố lịch",
+  "schedule.policy": "Quản lý chính sách xếp ca và giờ nhắc",
+  "attendance.manage": "Xem, sửa chấm công và mở màn hình QR",
+  "payroll.review": "Xem và rà soát bảng lương, cấu hình lương",
+  "payroll.configure": "Đặt hệ số, ngày lễ, quy tắc tính lương",
+  "payroll.approve": "Tính, duyệt lương và ghi nhận thanh toán",
   "card.view": "Xem Employee Card",
   "card.edit": "Tạo, sửa Employee Card",
   "card.manage": "Quản lý mẫu thẻ và bộ chỉ số",
@@ -113,6 +139,11 @@ export function canViewEmployee(user: UserAccount, employee: Employee): boolean 
     return stores.some((s) => user.storeIds.includes(s));
   }
   return false;
+}
+
+/** Xem lương: chính mình, hoặc người có quyền (OWNER, MANAGER – mọi cửa hàng). Nhân viên không xem được của người khác. */
+export function canViewSalary(user: Pick<UserAccount, "role" | "employeeId">, employeeId: string): boolean {
+  return user.employeeId === employeeId || can(user, "employee.viewSalary");
 }
 
 /** Sửa hồ sơ: OWNER mọi người; MANAGER chỉ nhân viên có cửa hàng chính thuộc phạm vi. */

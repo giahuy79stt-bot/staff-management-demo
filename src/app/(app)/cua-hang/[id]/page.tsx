@@ -9,6 +9,8 @@ import { StatCard } from "@/components/ui/stat-card";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/states";
+import { StorePositions } from "@/components/stores/store-positions";
+import { getPositionOptions } from "@/server/services/store-positions";
 import { STORE_TYPE_LABEL } from "@/domain/labels";
 
 export const metadata: Metadata = { title: "Chi tiết cửa hàng" };
@@ -19,6 +21,7 @@ export default async function StoreDetailPage({ params }: PageProps<"/cua-hang/[
   if (!can(user, "store.view")) notFound();
   const d = await getStoreDetail(user, id);
   if (!d) notFound();
+  const options = can(user, "store.manage") ? await getPositionOptions(user) : null;
   const max = Math.max(1, ...d.byPosition.map((p) => p.count));
   return (
     <>
@@ -29,6 +32,12 @@ export default async function StoreDetailPage({ params }: PageProps<"/cua-hang/[
         <StatCard label="Thử việc / Tạm nghỉ" value={`${d.probationCount} / ${d.onLeaveCount}`} accent="gold" />
         <StatCard label="Làm chéo từ cửa hàng khác" value={d.crossCount} />
       </div>
+      {options && (
+        <Card className="mt-6">
+          <CardHeader title="Vị trí của cửa hàng" subtitle="Vị trí nào có ở đây thì mới xếp được vào ca" />
+          <StorePositions storeId={d.store.id} current={d.store.positionIds} {...options} />
+        </Card>
+      )}
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader title="Nhân sự theo vị trí" subtitle="Số người được gán vị trí (gồm làm chéo)" />

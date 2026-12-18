@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { accountUpdateSchema } from "@/domain/schemas";
 import { PermissionError } from "@/domain/permissions";
+import { repo } from "@/server/repositories";
 import { requireUser } from "@/server/auth/session";
 import { updateAccount } from "@/server/services/access";
 import type { FormState } from "./employees";
@@ -14,10 +15,11 @@ export async function updateAccountAction(_: FormState, formData: FormData): Pro
     storeIds: formData.getAll("storeIds").map(String),
     active: formData.get("active") === "on",
     canApproveRanks: formData.get("canApproveRanks") === "on",
+    simpleMode: formData.get("simpleMode") === "on",
   });
   if (!parsed.success) return { ok: false, message: "Dữ liệu chưa hợp lệ." };
   try {
-    await updateAccount(user, parsed.data);
+    await repo.atomic(() => updateAccount(user, parsed.data));
   } catch (e) {
     if (e instanceof PermissionError) return { ok: false, message: e.message };
     console.error(e);

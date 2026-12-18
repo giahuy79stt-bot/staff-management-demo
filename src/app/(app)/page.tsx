@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Users, UserCheck, CalendarClock, CalendarRange, FileClock, AlertTriangle } from "lucide-react";
 import { requireUser } from "@/server/auth/session";
 import { can } from "@/domain/permissions";
@@ -9,10 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/states";
 import { HeadcountChart, LaborCostChart } from "@/components/charts/dashboard-charts";
 import { formatDate, formatDayShort } from "@/lib/format";
+import { ReminderBanner } from "@/components/scheduling/reminder-banner";
+import { ButtonLink } from "@/components/ui/button";
 import { MyHome } from "@/components/employees/my-home";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const user = await requireUser();
+  // Tài khoản bật "Giao diện đơn giản" vào thẳng bản chữ to; vẫn mở được bản đầy đủ khi cần.
+  if (user.simpleMode && can(user, "schedule.approve") && (await searchParams).ban !== "day-du") redirect("/don-gian");
   if (!can(user, "dashboard.view")) return <MyHome user={user} />;
   const d = await getDashboard(user);
   const t = d.totals;
@@ -20,6 +25,8 @@ export default async function DashboardPage() {
   return (
     <>
       <PageHeader title="Tổng quan" subtitle={`Hôm nay, ${formatDate(d.today)} · ${user.role === "OWNER" ? "Tất cả cửa hàng" : "Cửa hàng được giao"}`} />
+
+      <ReminderBanner user={user} />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
         <StatCard label="Tổng nhân viên" value={t.employees} icon={<Users className="size-5" />} hint={`${t.probation} thử việc · ${t.onLeave} tạm nghỉ`} />
@@ -30,7 +37,7 @@ export default async function DashboardPage() {
         <StatCard label="Ca thiếu người (3 ngày tới)" value={d.shortages.length} accent={d.shortages.length ? "danger" : "xp"} icon={<AlertTriangle className="size-5" />} />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader title="Thống kê từng cửa hàng" subtitle="Nhân sự và ca trong 7 ngày tới" />
           <div className="grid gap-3 p-5 md:grid-cols-3">
@@ -74,9 +81,9 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Ca làm hôm nay" subtitle="Dữ liệu mẫu – module Xếp ca sẽ thay thế ở giai đoạn sau" />
+          <CardHeader title="Ca làm hôm nay" action={<ButtonLink href="/lich-lam-viec?xem=ngay" variant="ghost" className="px-2 py-1 text-xs">Xem lịch</ButtonLink>} />
           {d.todayShifts.length === 0 ? (
             <EmptyState title="Hôm nay chưa có ca nào" />
           ) : (
@@ -101,7 +108,7 @@ export default async function DashboardPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Đơn xin nghỉ chờ duyệt" subtitle="Duyệt đơn sẽ có ở module Xếp ca" />
+          <CardHeader title="Đơn xin nghỉ chờ duyệt" action={<ButtonLink href="/yeu-cau-ca?tab=nghi-phep" variant="ghost" className="px-2 py-1 text-xs">Xử lý</ButtonLink>} />
           {d.pendingLeaves.length === 0 ? (
             <EmptyState title="Không có đơn chờ duyệt" />
           ) : (

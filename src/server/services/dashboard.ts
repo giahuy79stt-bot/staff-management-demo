@@ -2,21 +2,29 @@ import "server-only";
 import { repo } from "@/server/repositories";
 import { can, storeScope } from "@/domain/permissions";
 import type { UserAccount } from "@/domain/types";
-import { localDate, addDaysIso } from "@/lib/format";
+import { addDays, vnNow } from "@/domain/scheduling/time";
+import { officialShifts } from "./scheduling/core";
 
 export async function getDashboard(user: UserAccount) {
   const scope = storeScope(user);
   const inScope = (storeId: string) => !scope || scope.includes(storeId);
-  const today = localDate();
-  const weekEnd = addDaysIso(today, 6);
-  const [stores, employees, shifts, leaves, costs, positions] = await Promise.all([
+  const today = vnNow().date;
+  const weekEnd = addDays(today, 6);
+  const [stores, employees, rawShifts, assignments, leaves, costs, positions] = await Promise.all([
     repo.stores.list(),
     repo.employees.list(),
-    repo.shifts.listBetween(today, weekEnd),
+    repo.scheduling.shifts.listBetween(today, weekEnd),
+    repo.scheduling.assignments.list(),
     repo.leaveRequests.list(),
     repo.laborCosts.list(),
     repo.positions.list(),
   ]);
+  // Mỗi dòng là MỘT chỗ làm: ca cần 2 người thành 2 dòng, chỗ trống = thiếu người.
+  const shifts = rawShifts.flatMap((s) => {
+    const people: (string | undefined)[] = assignments.filter((a) => a.shiftId === s.id).map((a) => a.employeeId);
+    while (people.length < s.headcount) people.push(undefined);
+    return people.map((employeeId, i) => ({ id: `${s.id}-${i}`, storeId: s.storeId, positionId: s.positionId, date: s.date, start: s.start, end: s.end, employeeId }));
+  });
   const myStores = stores.filter((s) => inScope(s.id));
   const staff = employees.filter((e) => inScope(e.primaryStoreId) && e.status !== "RESIGNED");
   const myShifts = shifts.filter((s) => inScope(s.storeId));
@@ -45,7 +53,7 @@ export async function getDashboard(user: UserAccount) {
       pendingLeaves: leaves.filter((l) => l.status === "PENDING" && inScope(l.storeId)).length,
     },
     todayShifts: todayShifts.map(decorate).sort((a, b) => a.start.localeCompare(b.start)),
-    shortages: myShifts.filter((s) => !s.employeeId && s.date <= addDaysIso(today, 3)).map(decorate).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
+    shortages: myShifts.filter((s) => !s.employeeId && s.date <= addDays(today, 3)).map(decorate).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
     pendingLeaves: leaves
       .filter((l) => l.status === "PENDING" && inScope(l.storeId))
       .map((l) => ({ ...l, employeeName: empName[l.employeeId], storeName: storeName[l.storeId] })),
@@ -64,8 +72,8 @@ export async function getDashboard(user: UserAccount) {
         weekUnfilled: sh.filter((x) => !x.employeeId).length,
       };
     }),
-    /** Chi phí nhân sự MẪU – chỉ người được xem lương mới nhận dữ liệu này. */
-    laborCost: can(user, "employee.viewSalary")
+    /** Chi phí nhân sự MẪU – chỉ người được xem báo cáo chi phí mới nhận dữ liệu này. */
+    laborCost: can(user, "finance.view") && costs.length
       ? Array.from(new Set(costs.map((c) => c.month))).map((month) => {
           const row: Record<string, number | string> = { month };
           for (const s of myStores) row[s.name] = costs.find((c) => c.month === month && c.storeId === s.id)?.amount ?? 0;
@@ -76,9 +84,10 @@ export async function getDashboard(user: UserAccount) {
 }
 
 export async function getMyHome(user: UserAccount) {
-  const today = localDate();
+  const today = vnNow().date;
   const [shifts, employee, positions, stores] = await Promise.all([
-    repo.shifts.listBetween(today, addDaysIso(today, 13)),
+    // Nhân viên chỉ thấy bản lịch đã công bố.
+    user.employeeId ? officialShifts(user.employeeId, today, addDays(today, 13)) : Promise.resolve([]),
     user.employeeId ? repo.employees.get(user.employeeId) : Promise.resolve(undefined),
     repo.positions.list(),
     repo.stores.list(),
@@ -87,9 +96,6 @@ export async function getMyHome(user: UserAccount) {
   const storeName = Object.fromEntries(stores.map((s) => [s.id, s.name]));
   return {
     employee,
-    myShifts: shifts
-      .filter((s) => s.employeeId && s.employeeId === user.employeeId && s.status === "PUBLISHED")
-      .map((s) => ({ ...s, positionName: posName[s.positionId], storeName: storeName[s.storeId] }))
-      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
+    myShifts: shifts.map((s) => ({ id: s.id, date: s.date, start: s.start, end: s.end, positionName: posName[s.positionId], storeName: storeName[s.storeId] })),
   };
 }

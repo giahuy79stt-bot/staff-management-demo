@@ -1,9 +1,9 @@
 /**
  * LỚP KẾT NỐI DỮ LIỆU (Repository)
  * Giao diện và lớp nghiệp vụ chỉ làm việc với interface này.
- * Hiện tại: bản "mock" lưu trong bộ nhớ (src/server/repositories/memory.ts).
- * Khi có PostgreSQL: viết thêm bản Prisma cùng interface, đổi ở index.ts – không phải sửa giao diện.
+ * Có hai bản cùng interface: PostgreSQL (postgres.ts) khi đặt DATABASE_URL, và bộ nhớ tạm (memory.ts) khi không đặt.
  */
+import type { AttendanceAdjustment, AttendanceEvent, AttendanceQrSession, AttendanceSettings } from "@/domain/attendance/types";
 import type {
   AuditLogEntry,
   CardStat,
@@ -19,21 +19,118 @@ import type {
   LeaveRequest,
   MonthlyLaborCost,
   Position,
-  Shift,
   Skill,
   SkillAssessment,
   Store,
   UserAccount,
 } from "@/domain/types";
+import type {
+  AppNotification,
+  AvailabilityEntry,
+  AvailabilitySubmission,
+  Schedule,
+  ScheduleRow,
+  SchedulePublication,
+  SchedulingProposal,
+  SchedulingRules,
+  Shift,
+  ShiftRow,
+  ShiftAssignment,
+  ShiftRequest,
+  ShiftSwapRequest,
+  ShiftTemplate,
+  WorkPreference,
+  WorkShift,
+} from "@/domain/scheduling/types";
+
+import type { PayHoliday, PayProfile, PayrollApproval, PayrollEntry, PayrollPayment, PayrollPeriod, PayrollPolicy, PayrollRun, RateConfig } from "@/domain/payroll/types";
+import type { EmployeeChibi } from "@/domain/chibi";
+import type { EmployeeTrait } from "@/domain/tactics/traits";
 
 export type NewEmployee = Omit<Employee, "id" | "code" | "createdAt" | "updatedAt">;
 
+/** Thao tác chuẩn cho một bảng – bản Prisma ánh xạ 1-1 sang findMany/create/update/delete. */
+export interface Collection<T extends { id: string }> {
+  /** Lọc theo các trường bằng nhau; bỏ trống = tất cả. */
+  list(where?: Partial<T>): Promise<T[]>;
+  get(id: string): Promise<T | undefined>;
+  create(data: Omit<T, "id">): Promise<T>;
+  /** Trường có giá trị undefined sẽ bị xóa trắng. */
+  update(id: string, data: Partial<Omit<T, "id">>): Promise<T>;
+  remove(id: string): Promise<void>;
+}
+
+/** Bảng đọc ra kèm thông tin của bảng liên quan, nhưng chỉ ghi được các cột của chính nó. */
+export interface Composed<View extends { id: string }, Row extends { id: string }> extends Pick<Collection<View>, "list" | "get" | "remove"> {
+  create(data: Omit<Row, "id">): Promise<View>;
+  update(id: string, data: Partial<Omit<Row, "id">>): Promise<View>;
+}
+
+export interface SchedulingRepository {
+  /** Trạng thái trả về được suy ra từ các ca trong tuần. */
+  schedules: Composed<Schedule, ScheduleRow>;
+  workShifts: Collection<WorkShift>;
+  /** Dòng vị trí, đọc ra đã kèm tên, ngày, giờ, trạng thái của ca làm. */
+  shifts: Composed<Shift, ShiftRow> & { listBetween(from: string, to: string): Promise<Shift[]> };
+  assignments: Collection<ShiftAssignment>;
+  templates: Collection<ShiftTemplate>;
+  availability: Collection<AvailabilityEntry>;
+  submissions: Collection<AvailabilitySubmission>;
+  shiftRequests: Collection<ShiftRequest>;
+  swapRequests: Collection<ShiftSwapRequest>;
+  proposals: Collection<SchedulingProposal>;
+  publications: Collection<SchedulePublication>;
+  notifications: Collection<AppNotification>;
+  preferences: Collection<WorkPreference>;
+  rules: { get(): Promise<SchedulingRules>; save(rules: SchedulingRules): Promise<void> };
+}
+
+/** Hệ số, quy tắc, hồ sơ lương và bảng lương: chỉ thêm dòng mới; `update` chỉ dùng để đổi trạng thái hoặc đánh dấu đã thay. */
+export interface PayrollRepository {
+  rates: Pick<Collection<RateConfig>, "list" | "get" | "create"> & { update(id: string, data: Pick<RateConfig, "replacedAt">): Promise<RateConfig> };
+  holidays: Collection<PayHoliday>;
+  policies: Pick<Collection<PayrollPolicy>, "list" | "create">;
+  profiles: Pick<Collection<PayProfile>, "list" | "create">;
+  periods: Pick<Collection<PayrollPeriod>, "list" | "get" | "create"> & { update(id: string, data: Pick<PayrollPeriod, "status">): Promise<PayrollPeriod> };
+  entries: Pick<Collection<PayrollEntry>, "list" | "get" | "create"> & { update(id: string, data: Pick<PayrollEntry, "voidedAt" | "voidedBy">): Promise<PayrollEntry> };
+  runs: Pick<Collection<PayrollRun>, "list" | "get" | "create"> & { update(id: string, data: Pick<PayrollRun, "status">): Promise<PayrollRun> };
+  approvals: Pick<Collection<PayrollApproval>, "list" | "create">;
+  /** Trả về null nếu người này đã được ghi nhận trả ở bảng lương đó. */
+  payments: Pick<Collection<PayrollPayment>, "list"> & { add(data: Omit<PayrollPayment, "id">): Promise<PayrollPayment | null> };
+}
+
+export interface AccountSession { id: string; accountId: string; tokenHash: string; createdAt: string; expiresAt: string; device: string }
+export interface AccountCode { hash: string; expiresAt: string; tries: number; createdBy: string }
+/** Dữ liệu bí mật của tài khoản, tách khỏi `users` để không lọt ra giao diện. Chỉ chứa mã băm. */
+export interface AuthRepository {
+  /** Tài khoản MẪU còn dùng mật khẩu mẫu. Kho dữ liệu thật luôn trả về rỗng. */
+  demoIds(): Promise<string[]>;
+  credentials: { get(accountId: string): Promise<string | undefined>; set(accountId: string, hash: string): Promise<void> };
+  sessions: Pick<Collection<AccountSession>, "list" | "create"> & { /** Thu hồi phiên theo tài khoản hoặc theo mã; `except` giữ lại một phiên. */ revoke(match: { accountId?: string; tokenHash?: string; except?: string }): Promise<void>; removeExpired(now: number): Promise<void> };
+  /** Mỗi tài khoản tối đa một mã còn hiệu lực. `take` xóa và cho biết có lấy được không. */
+  codes: { get(accountId: string): Promise<AccountCode | undefined>; set(accountId: string, code: AccountCode): Promise<void>; countTry(accountId: string): Promise<void>; take(accountId: string, hash: string): Promise<boolean>; remove(accountId: string): Promise<void> };
+  /** `begin` trả về null nếu một khóa đã đủ số lượt sai trong khoảng thời gian. */
+  attempts: { begin(keys: [key: string, max: number][], now: number, windowMs: number): Promise<string | null>; succeed(ticket: string, clearKey: string): Promise<void> };
+}
+
+export interface AttendanceRepository {
+  settings: { list(): Promise<AttendanceSettings[]>; get(storeId: string): Promise<AttendanceSettings>; save(data: AttendanceSettings): Promise<void> };
+  sessions: Collection<AttendanceQrSession>;
+  /** Chỉ thêm. `add` trả về null nếu trùng: một lượt chỉ một lần vào, một lần ra; mỗi người dùng một mã đúng một lần. */
+  events: Pick<Collection<AttendanceEvent>, "list"> & { add(data: Omit<AttendanceEvent, "id">): Promise<AttendanceEvent | null> };
+  /** Chỉ thêm. Dòng mới nhất của một lượt là dòng có hiệu lực. */
+  adjustments: Pick<Collection<AttendanceAdjustment>, "list" | "create">;
+}
+
 export interface Repository {
+  /** Chạy trọn gói: lỗi giữa chừng thì không ghi gì. Hai thao tác cùng lúc không chen vào nhau. */
+  atomic<T>(work: () => Promise<T>): Promise<T>;
   stores: {
     list(): Promise<Store[]>;
     get(id: string): Promise<Store | undefined>;
+    setPositions(id: string, positionIds: string[]): Promise<void>;
   };
-  positions: { list(): Promise<Position[]> };
+  positions: { list(): Promise<Position[]>; create(data: Omit<Position, "id">): Promise<Position> };
   skills: { list(): Promise<Skill[]> };
   employees: {
     list(): Promise<Employee[]>;
@@ -49,14 +146,23 @@ export interface Repository {
   users: {
     list(): Promise<UserAccount[]>;
     get(id: string): Promise<UserAccount | undefined>;
-    update(id: string, data: Partial<Omit<UserAccount, "id">>): Promise<UserAccount>;
+    /** Không đổi tên đăng nhập ở đây; dùng `rename` để luôn kiểm tra trùng. */
+    update(id: string, data: Partial<Omit<UserAccount, "id" | "username">>): Promise<UserAccount>;
+    /** Trả về lý do nếu trùng tên đăng nhập, hoặc nhân viên đã có tài khoản. */
+    create(data: Omit<UserAccount, "id">): Promise<UserAccount | "USERNAME" | "EMPLOYEE">;
+    rename(id: string, username: string): Promise<boolean>;
   };
-  shifts: { listBetween(from: string, to: string): Promise<Shift[]> };
-  leaveRequests: { list(): Promise<LeaveRequest[]> };
+  scheduling: SchedulingRepository;
+  attendance: AttendanceRepository;
+  auth: AuthRepository;
+  payroll: PayrollRepository;
+  leaveRequests: Collection<LeaveRequest>;
   laborCosts: { list(): Promise<MonthlyLaborCost[]> };
   audit: {
     add(entry: Omit<AuditLogEntry, "id" | "at">): Promise<void>;
     list(limit?: number): Promise<AuditLogEntry[]>;
+    /** Bỏ trống entityId = mọi bản ghi của loại này. Mới nhất trước. */
+    listFor(entity: string, entityId?: string): Promise<AuditLogEntry[]>;
   };
   /* ----- Employee Card Studio ----- */
   cardStats: { list(): Promise<CardStat[]> };
@@ -86,4 +192,7 @@ export interface Repository {
   cardVersions: { list(employeeId: string): Promise<CardVersion[]> };
   badges: { list(filter?: { employeeId?: string }): Promise<EmployeeBadge[]> };
   progress: { list(): Promise<EmployeeProgress[]> };
+  /* ----- Staff Tactics ----- */
+  chibis: Collection<EmployeeChibi>;
+  employeeTraits: Collection<EmployeeTrait>;
 }
