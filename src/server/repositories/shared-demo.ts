@@ -18,11 +18,26 @@ const TTL = 3 * 24 * 3600;
 interface Snapshot { version: string; data: string }
 const g = globalThis as unknown as { __staffDb?: Database; __staffVersion?: string };
 
+/** Bộ nhớ đệm đôi khi không trả lời khi ghi dồn dập: chờ tối đa 2 giây, thử ba lần, không để người dùng bị treo. */
+async function call<T>(work: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([work(), new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("Bộ nhớ đệm không trả lời")), 2000); })]);
+    } catch (e) {
+      if (i >= 2) throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+const load = () => call(() => getCache().get(key())) as Promise<Snapshot | null | undefined>;
+
 /** Lấy bản mới nhất nếu máy chủ khác vừa ghi. */
 export async function pull() {
   if (!on()) return;
   try {
-    const s = (await getCache().get(key())) as Snapshot | null | undefined;
+    const s = await load();
     if (!s || s.version === g.__staffVersion) return;
     g.__staffDb = deserialize(gunzipSync(Buffer.from(s.data, "base64"))) as Database;
     g.__staffVersion = s.version;
@@ -35,7 +50,8 @@ export async function push() {
   if (!on() || !g.__staffDb) return;
   try {
     const version = randomUUID();
-    await getCache().set(key(), { version, data: gzipSync(serialize(g.__staffDb)).toString("base64") } satisfies Snapshot, { ttl: TTL });
+    const snapshot: Snapshot = { version, data: gzipSync(serialize(g.__staffDb)).toString("base64") };
+    await call(() => getCache().set(key(), snapshot, { ttl: TTL }));
     g.__staffVersion = version;
   } catch (e) {
     console.error("Không lưu được dữ liệu mẫu dùng chung", e);
@@ -55,7 +71,7 @@ export async function sharedWrite<T>(work: () => Promise<T>): Promise<T> {
       await pull();
       throw e;
     }
-    const latest = ((await getCache().get(key()).catch(() => null)) as Snapshot | null | undefined)?.version;
+    const latest = (await load().catch(() => null))?.version;
     if (i >= 4 || !latest || latest === g.__staffVersion) {
       await push();
       return result;
