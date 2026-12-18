@@ -8,7 +8,7 @@ import { hashSecret } from "@/server/auth/password";
 import { DEMO_PASSWORD } from "@/server/data/demo";
 import { DEFAULT_ATTENDANCE } from "@/domain/attendance/types";
 import { composeShifts, rollupStatus } from "@/domain/scheduling/work-shift";
-import { pull, push } from "./shared-demo";
+import { pull, push, sharedWrite } from "./shared-demo";
 import type { Collection, Composed, Repository } from "./types";
 
 const g = globalThis as unknown as { __staffDb?: Database };
@@ -58,11 +58,7 @@ const scheduleViews = () => sch().schedules.map((x) => ({ ...x, status: rollupSt
 export const memoryRepository: Repository = {
   refresh: pull,
   flush: push,
-  atomic: async (work) => {
-    const result = await work();
-    await push();
-    return result;
-  },
+  atomic: sharedWrite,
   stores: {
     list: async () => clone(db().stores),
     get: async (id) => clone(db().stores.find((s) => s.id === id)),

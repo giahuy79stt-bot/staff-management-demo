@@ -41,3 +41,25 @@ export async function push() {
     console.error("Không lưu được dữ liệu mẫu dùng chung", e);
   }
 }
+
+/** Chạy một thao tác ghi. Nếu trong lúc đó máy chủ khác đã ghi thì lấy dữ liệu mới và làm lại, để không ghi đè lên nhau. */
+export async function sharedWrite<T>(work: () => Promise<T>): Promise<T> {
+  if (!on()) return work();
+  for (let i = 0; ; i++) {
+    let result: T;
+    try {
+      result = await work();
+    } catch (e) {
+      // Bỏ phần đã ghi dở.
+      g.__staffVersion = undefined;
+      await pull();
+      throw e;
+    }
+    const latest = ((await getCache().get(key()).catch(() => null)) as Snapshot | null | undefined)?.version;
+    if (i >= 4 || !latest || latest === g.__staffVersion) {
+      await push();
+      return result;
+    }
+    await pull();
+  }
+}
