@@ -2,7 +2,7 @@ import { getCurrentUser } from "@/server/auth/session";
 import { repo } from "@/server/repositories";
 import { can, PermissionError } from "@/domain/permissions";
 import { SchedulingError } from "@/server/services/scheduling/core";
-import { finishImport, LIMITS, readImages, startImport } from "@/server/services/ai-schedule/imports";
+import { finishImport, LIMITS, readImages, startImport, startTextImport } from "@/server/services/ai-schedule/imports";
 
 /** AI có thể mất tới vài phút với nhiều ảnh. */
 export const maxDuration = 300;
@@ -11,7 +11,11 @@ const headers = { "Cache-Control": "no-store" };
 const reply = (status: number, body: { ok: boolean; message: string; id?: string }) => Response.json(body, { status, headers });
 
 /**
- * Nhận ảnh lịch từ điện thoại và cho AI đọc. Ảnh đi qua máy chủ; khóa AI chỉ nằm ở máy chủ.
+ * Nhận lịch từ điện thoại. Trường "mode":
+ *  - "ai" (mặc định): lưu ảnh rồi cho AI đọc.
+ *  - "manual": chỉ lưu ảnh, mở màn hình kiểm tra trống để tự nhập (không cần AI).
+ *  - "text": đọc chữ dán vào theo quy tắc (không cần AI, không lưu ảnh).
+ * Ảnh cho AI đọc. Ảnh đi qua máy chủ; khóa AI chỉ nằm ở máy chủ.
  * Ba bước tách riêng để không giữ giao dịch database trong lúc chờ AI: lưu ảnh → AI đọc → lưu bản nháp.
  */
 export async function POST(request: Request) {
@@ -28,13 +32,23 @@ export async function POST(request: Request) {
   let id: string;
   try {
     const form = await request.formData();
+    const mode = String(form.get("mode") ?? "ai");
+    if (mode === "text") {
+      const field = (k: string) => (typeof form.get(k) === "string" ? String(form.get(k)) : "");
+      const textId = await repo.atomic(() => startTextImport(user, { text: field("text"), date: field("date") || undefined, storeId: field("storeId") || undefined }));
+      return reply(200, { ok: true, id: textId, message: "Đã đọc xong. Hãy kiểm tra lại trước khi tạo lịch." });
+    }
     const files = form.getAll("images").filter((f): f is File => f instanceof File && f.size > 0);
     const uploaded = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
+    if (mode === "manual") {
+      const manualId = await repo.atomic(() => startImport(user, uploaded, "manual"));
+      return reply(200, { ok: true, id: manualId, message: "Đã lưu ảnh. Hãy nhập lịch bên cạnh ảnh." });
+    }
     id = await repo.atomic(() => startImport(user, uploaded));
   } catch (e) {
     if (e instanceof PermissionError || e instanceof SchedulingError) return reply(400, { ok: false, message: e.message });
     console.error(e);
-    return reply(400, { ok: false, message: "Không đọc được ảnh gửi lên. Hãy thử lại." });
+    return reply(400, { ok: false, message: "Không đọc được dữ liệu gửi lên. Hãy thử lại." });
   }
 
   try {

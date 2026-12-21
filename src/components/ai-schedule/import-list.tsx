@@ -16,6 +16,7 @@ export function ImportList({ items }: { items: ImportListItem[] }) {
             <div className="grid min-w-0 flex-1 gap-1">
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge tone={TONE[x.status]}>{IMPORT_STATUS_LABEL[x.status]}</Badge>
+                <Badge>{{ ai: "AI", text: "Dán chữ", manual: "Tự nhập" }[x.source]}</Badge>
                 {x.shifts && <Badge tone={x.shifts === "Đã công bố" ? "xp" : "primary"}>Lịch: {x.shifts}</Badge>}
                 {x.review > 0 && x.status === "NEEDS_REVIEW" && <Badge tone="warning">{x.review} dòng cần xác nhận</Badge>}
                 {x.imagesGone && <Badge><ImageOff className="size-3" aria-hidden />Đã xóa ảnh</Badge>}

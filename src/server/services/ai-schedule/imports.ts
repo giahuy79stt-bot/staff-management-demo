@@ -11,16 +11,22 @@ import { createHash } from "node:crypto";
 import { repo } from "@/server/repositories";
 import { assertCan, PermissionError } from "@/domain/permissions";
 import type { UserAccount } from "@/domain/types";
-import { buildDraft, planDraft, validateDraft } from "@/domain/ai-schedule/draft";
+import { buildDraft, draftId, planDraft, validateDraft } from "@/domain/ai-schedule/draft";
+import { parseScheduleText, TEXT_LIMIT } from "@/domain/ai-schedule/text-parse";
 import { isIsoDate } from "@/domain/ai-schedule/normalize";
 import type { DraftIssue, ImportDraft, ImportImage, ScheduleImport } from "@/domain/ai-schedule/types";
 import { canEditShift, inScope, isWorking, loadContext, logSchedule, SchedulingError, shiftLabel } from "@/server/services/scheduling/core";
 import { addAssignment, requireEligible } from "@/server/services/scheduling/schedules";
 import { createWorkShift, ensureSchedule } from "@/server/services/scheduling/work-shifts";
 import { sameSlot } from "@/domain/scheduling/work-shift";
-import { dayMonth, vnNow, weekStartOf } from "@/domain/scheduling/time";
+import { addDays, dayMonth, vnNow, weekStartOf } from "@/domain/scheduling/time";
 import type { ScheduleStatus } from "@/domain/scheduling/types";
 import { MODEL, ReaderError, scheduleReader } from "./reader";
+
+/** Nguồn của lần nhập, lưu ở cột "model": tên mô hình AI, hoặc một trong hai giá trị dưới đây (không cần AI, không tốn phí). */
+export const SOURCE = { text: "text", manual: "manual" } as const;
+export type ImportSource = "ai" | "text" | "manual";
+export const sourceOf = (model: string): ImportSource => (model === SOURCE.text ? "text" : model === SOURCE.manual ? "manual" : "ai");
 
 const ai = repo.aiImports;
 const s = repo.scheduling;
@@ -74,8 +80,11 @@ export interface UploadedImage {
   bytes: Uint8Array;
 }
 
-/** Bước 1: kiểm tra và lưu ảnh. Chạy trong giao dịch ngắn. */
-export async function startImport(user: UserAccount, files: UploadedImage[]): Promise<string> {
+/**
+ * Bước 1: kiểm tra và lưu ảnh. Chạy trong giao dịch ngắn.
+ * mode "manual": không gửi AI – mở ngay màn hình kiểm tra trống để quản lý tự nhập, ảnh gốc hiện bên cạnh.
+ */
+export async function startImport(user: UserAccount, files: UploadedImage[], mode: "ai" | "manual" = "ai"): Promise<string> {
   assertCan(user, "schedule.create");
   if (!files.length) throw new SchedulingError("Hãy chọn ít nhất một ảnh.");
   if (files.length > LIMITS.images) throw new SchedulingError(`Mỗi lần chỉ tải tối đa ${LIMITS.images} ảnh.`);
@@ -87,8 +96,10 @@ export async function startImport(user: UserAccount, files: UploadedImage[]): Pr
   });
   await purgeExpired();
   const at = nowIso();
+  const manual = mode === "manual";
   const imp = await ai.imports.create({
-    createdBy: user.id, createdAt: at, updatedAt: at, status: "ANALYZING", model: MODEL, draft: { days: [], unreadable: [], quality: [] }, revision: 0,
+    createdBy: user.id, createdAt: at, updatedAt: at, status: manual ? "NEEDS_REVIEW" : "ANALYZING", model: manual ? SOURCE.manual : MODEL,
+    draft: manual ? await emptyDraft(user) : { days: [], unreadable: [], quality: [] }, revision: 0,
     workShiftIds: [], assignmentIds: [], imagesExpireAt: after(RETENTION.pendingDays),
   });
   for (const [i, f] of checked.entries()) {
@@ -97,7 +108,54 @@ export async function startImport(user: UserAccount, files: UploadedImage[]): Pr
       sha256: createHash("sha256").update(f.bytes).digest("hex"), createdAt: at, data: Buffer.from(f.bytes).toString("base64"),
     });
   }
-  await log(user, imp.id, "UPLOAD", `Tải lên ${checked.length} ảnh lịch để AI đọc`);
+  await log(user, imp.id, "UPLOAD", manual ? `Tải lên ${checked.length} ảnh lịch để tự nhập (không dùng AI)` : `Tải lên ${checked.length} ảnh lịch để AI đọc`);
+  return imp.id;
+}
+
+/** Lựa chọn cho màn hình nhập: cửa hàng mình phụ trách và ngày mặc định (ngày mai). */
+export async function uploadOptions(user: UserAccount) {
+  assertCan(user, "schedule.create");
+  const stores = (await repo.stores.list()).filter((x) => x.active && inScope(user, x.id));
+  return { stores: stores.map((x) => ({ id: x.id, name: x.name })), tomorrow: addDays(vnNow().date, 1) };
+}
+
+/** Bản nháp trống cho cách tự nhập: một ngày (ngày mai), chọn sẵn cửa hàng nếu quản lý chỉ phụ trách một nơi. */
+async function emptyDraft(user: UserAccount): Promise<ImportDraft> {
+  const stores = (await repo.stores.list()).filter((x) => x.active && inScope(user, x.id));
+  return {
+    days: [{ id: draftId(), date: addDays(vnNow().date, 1), dateText: "", storeId: stores.length === 1 ? stores[0].id : undefined, storeText: "", image: 1,
+      rows: [{ id: draftId(), nameText: "", match: "manual", candidateIds: [], skillText: "", shifts: [{ id: draftId(), start: "", end: "", raw: "" }], confidence: 1, needsReview: false, reviewed: false, notes: [], rawText: "", location: "" }] }],
+    unreadable: [], quality: [],
+  };
+}
+
+/**
+ * Dán chữ (chép từ Notes hoặc chép chữ trong ảnh bằng Live Text): đọc theo quy tắc ngay trên máy chủ, không dùng AI.
+ * Không lưu ảnh nào. Chữ gốc được giữ trong kết quả đọc để đối chiếu.
+ */
+export async function startTextImport(user: UserAccount, input: { text: string; date?: string; storeId?: string }): Promise<string> {
+  assertCan(user, "schedule.create");
+  const text = input.text.trim();
+  if (!text) throw new SchedulingError("Hãy dán lịch vào ô chữ.");
+  if (text.length > TEXT_LIMIT) throw new SchedulingError(`Chữ dài quá ${TEXT_LIMIT.toLocaleString("vi-VN")} ký tự. Hãy chia làm nhiều lần.`);
+  if (input.storeId && !inScope(user, input.storeId)) throw new PermissionError("Bạn không phụ trách cửa hàng này.");
+  const today = vnNow().date;
+  const [employees, stores, positions] = await Promise.all([repo.employees.list(), repo.stores.list(), repo.positions.list()]);
+  const started = Date.now();
+  const reading = parseScheduleText(text, { today, defaultDate: input.date, defaultStoreId: input.storeId, stores });
+  const rows = reading.groups.reduce((n, g) => n + g.assignments.length, 0);
+  if (!rows) {
+    throw new SchedulingError("Không tìm thấy dòng nào có tên và giờ làm. Mỗi dòng nên có dạng “Khoa 10h-14h, 17h-22h” hoặc “10h-14h: Khoa, Linh”.");
+  }
+  const draft = buildDraft(reading, { employees, stores, positions });
+  await purgeExpired();
+  const at = nowIso();
+  const imp = await ai.imports.create({
+    createdBy: user.id, createdAt: at, updatedAt: at, status: "NEEDS_REVIEW", model: SOURCE.text, aiResult: { ...reading, text }, draft, revision: 0,
+    analyzedAt: at, durationMs: Date.now() - started, workShiftIds: [], assignmentIds: [], imagesExpireAt: at, imagesPurgedAt: at,
+  });
+  const review = draft.days.reduce((n, d) => n + d.rows.filter((r) => r.needsReview).length, 0);
+  await log(user, imp.id, "IMPORT_TEXT", `Dán chữ lịch: đọc được ${draft.days.length} ngày, ${rows} dòng; ${review} dòng cần xác nhận; ${reading.unreadable.length} dòng không hiểu`);
   return imp.id;
 }
 
@@ -180,7 +238,7 @@ export async function getImport(user: UserAccount, id: string) {
   const issues = imp.status === "NEEDS_REVIEW" ? await checkDraft(user, imp.draft) : [];
   const nameOf = (uid?: string) => users.find((u) => u.id === uid)?.displayName ?? "";
   return {
-    import: { ...imp, aiResult: undefined, createdByName: nameOf(imp.createdBy), confirmedByName: nameOf(imp.confirmedBy) },
+    import: { ...imp, aiResult: undefined, source: sourceOf(imp.model), createdByName: nameOf(imp.createdBy), confirmedByName: nameOf(imp.confirmedBy) },
     aiResult: imp.aiResult,
     images: images.map(({ id: imageId, position, name, mimeType, size, purgedAt }) => ({ id: imageId, position, name, mimeType, size, purgedAt })),
     refs,
@@ -300,7 +358,7 @@ export async function listImports(user: UserAccount) {
   return Promise.all(mine.map(async (x) => {
     const dates = [...new Set(x.draft.days.map((d) => d.date).filter(Boolean))].sort();
     return {
-      id: x.id, createdAt: x.createdAt, status: x.status, error: x.error,
+      id: x.id, createdAt: x.createdAt, status: x.status, error: x.error, source: sourceOf(x.model),
       createdBy: users.find((u) => u.id === x.createdBy)?.displayName ?? "",
       confirmedBy: users.find((u) => u.id === x.confirmedBy)?.displayName ?? "",
       confirmedAt: x.confirmedAt, durationMs: x.durationMs,

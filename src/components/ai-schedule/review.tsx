@@ -134,7 +134,7 @@ export function Review({ view }: { view: ImportView }) {
             days={draft.days}
             issues={issues.filter((x) => x.dayId === day.id)}
             editable={editable && !pending}
-            refs={{ employees, stores, positions, list: refs }}
+            refs={{ employees, stores, positions, list: refs, source: imp.source }}
             onOpenImage={images.length ? (n) => setViewer(Math.max(0, images.findIndex((x) => x.position === n))) : undefined}
             editDay={(fn) => editDay(day.id, fn)}
             editRow={(rowId, fn) => editRow(day.id, rowId, fn)}
@@ -161,10 +161,10 @@ export function Review({ view }: { view: ImportView }) {
 
         {draft.unreadable.length > 0 && (
           <Card className="p-4">
-            <h3 className="mb-2 flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 text-warning" aria-hidden />Phần AI không đọc được</h3>
+            <h3 className="mb-2 flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 text-warning" aria-hidden />{imp.source === "text" ? "Dòng chưa hiểu được – hãy tự nhập nếu cần" : "Phần AI không đọc được"}</h3>
             <ul className="grid gap-2 text-sm">
               {draft.unreadable.map((u, i) => (
-                <li key={i} className="rounded-xl bg-surface-2 p-3">Ảnh {u.image}, {u.location}: <span className="font-mono">“{u.raw_text}”</span></li>
+                <li key={i} className="rounded-xl bg-surface-2 p-3">{u.image > 0 ? `Ảnh ${u.image}, ` : ""}{u.location}: <span className="font-mono">“{u.raw_text}”</span></li>
               ))}
             </ul>
           </Card>
@@ -215,6 +215,7 @@ function Summary({ view, days, slots, toReview, errors }: { view: ImportView; da
         <Badge tone={imp.status === "CONFIRMED" ? "xp" : imp.status === "NEEDS_REVIEW" ? "warning" : imp.status === "FAILED" ? "danger" : "neutral"}>
           {{ ANALYZING: "Đang phân tích", FAILED: "Phân tích lỗi", NEEDS_REVIEW: "Chờ kiểm tra", CONFIRMED: "Đã tạo lịch nháp", DISCARDED: "Đã bỏ" }[imp.status]}
         </Badge>
+        <Badge>{SOURCE_LABEL[imp.source]}</Badge>
         {view.state.label && <Badge tone={view.state.label === "Đã công bố" ? "xp" : "primary"}>Lịch: {view.state.label}</Badge>}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
@@ -225,7 +226,7 @@ function Summary({ view, days, slots, toReview, errors }: { view: ImportView; da
       </dl>
       <p className="text-xs text-muted">
         Tải lên bởi {imp.createdByName || "—"} lúc {new Date(imp.createdAt).toLocaleString("vi-VN")}
-        {imp.durationMs ? ` · AI đọc trong ${Math.round(imp.durationMs / 1000)} giây` : ""}
+        {imp.source === "ai" && imp.durationMs ? ` · AI đọc trong ${Math.round(imp.durationMs / 1000)} giây` : ""}
         {imp.confirmedAt ? ` · Duyệt bởi ${imp.confirmedByName} lúc ${new Date(imp.confirmedAt).toLocaleString("vi-VN")}` : ""}
       </p>
     </Card>
@@ -239,7 +240,11 @@ interface Refs {
   stores: Map<string, ImportView["refs"]["stores"][number]>;
   positions: Map<string, ImportView["refs"]["positions"][number]>;
   list: ImportView["refs"];
+  /** Nguồn: AI đọc ảnh, dán chữ hay tự nhập – để hiển thị đúng nhãn. */
+  source: ImportView["import"]["source"];
 }
+
+const SOURCE_LABEL = { ai: "AI đọc ảnh", text: "Dán chữ", manual: "Tự nhập" } as const;
 
 function DayCard({ day, days, issues, editable, refs, onOpenImage, editDay, editRow, removeDay, moveRow }: {
   day: DraftDay; days: DraftDay[]; issues: DraftIssue[]; editable: boolean; refs: Refs; onOpenImage?: (image: number) => void;
@@ -323,7 +328,7 @@ function RowEditor({ row, day, days, issues, editable, refs, edit, move }: {
           <div className="mt-1 flex flex-wrap gap-1.5">
             {row.nameText && <Badge>Ảnh ghi: {row.nameText}</Badge>}
             <Badge tone={["fuzzy", "ambiguous", "none"].includes(row.match) ? "warning" : "xp"}>{MATCH_LABEL[row.match]}</Badge>
-            {row.nameText && <Badge tone={low ? "danger" : "neutral"}>AI chắc {Math.round(row.confidence * 100)}%</Badge>}
+            {row.nameText && refs.source === "ai" && <Badge tone={low ? "danger" : "neutral"}>AI chắc {Math.round(row.confidence * 100)}%</Badge>}
             {row.needsReview && (row.reviewed ? <Badge tone="xp"><Check className="size-3" aria-hidden />Đã kiểm tra</Badge> : <Badge tone="warning"><AlertTriangle className="size-3" aria-hidden />Cần xác nhận</Badge>)}
           </div>
         </div>
@@ -406,7 +411,7 @@ function RowEditor({ row, day, days, issues, editable, refs, edit, move }: {
       {row.needsReview && editable && (
         <label className={cn("flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 px-4 text-base font-semibold", row.reviewed ? "border-xp bg-xp/10 text-xp" : "border-warning bg-warning/10")}>
           <input type="checkbox" className="size-6 accent-current" checked={row.reviewed} onChange={(e) => edit((r) => void (r.reviewed = e.target.checked))} />
-          Tôi đã đối chiếu với ảnh gốc
+          Tôi đã kiểm tra dòng này
         </label>
       )}
     </li>
@@ -507,16 +512,24 @@ function Extras({ view, draft, pending, act }: { view: ImportView; draft: Import
           ))}
         </ol>
       </details>
-      {view.aiResult && (
+      {view.aiResult?.text && (
         <details>
-          <summary className="cursor-pointer py-2 font-semibold">Kết quả gốc của AI (JSON)</summary>
-          <pre className="mt-2 max-h-96 overflow-auto rounded-xl bg-surface-2 p-3 text-xs">{JSON.stringify(view.aiResult, null, 2)}</pre>
+          <summary className="cursor-pointer py-2 font-semibold">Chữ đã dán (nguyên văn)</summary>
+          <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-sm">{view.aiResult.text}</pre>
         </details>
       )}
-      <p className="text-xs text-muted">
-        Ảnh gốc {hasImages ? `được giữ tới ${new Date(imp.imagesExpireAt).toLocaleDateString("vi-VN")} rồi tự xóa` : "đã được xóa"}. Kết quả đọc và lịch sử vẫn được giữ.
-        {draft.days.length === 0 && " Bản nháp đang trống."}
-      </p>
+      {view.aiResult && (
+        <details>
+          <summary className="cursor-pointer py-2 font-semibold">{imp.source === "ai" ? "Kết quả gốc của AI (JSON)" : "Kết quả đọc chữ (JSON)"}</summary>
+          <pre className="mt-2 max-h-96 overflow-auto rounded-xl bg-surface-2 p-3 text-xs">{JSON.stringify({ ...view.aiResult, text: undefined }, null, 2)}</pre>
+        </details>
+      )}
+      {view.images.length > 0 && (
+        <p className="text-xs text-muted">
+          Ảnh gốc {hasImages ? `được giữ tới ${new Date(imp.imagesExpireAt).toLocaleDateString("vi-VN")} rồi tự xóa` : "đã được xóa"}. Kết quả và lịch sử vẫn được giữ.
+        </p>
+      )}
+      {draft.days.length === 0 && <p className="text-xs text-muted">Bản nháp đang trống.</p>}
       <div className="flex flex-wrap gap-2">
         {hasImages && imp.status !== "ANALYZING" && (
           <Button variant="secondary" disabled={pending} onClick={() => window.confirm("Xóa ảnh gốc ngay? Không khôi phục được.") && act(() => purgeImagesAction({ id: imp.id }), () => router.refresh())}>

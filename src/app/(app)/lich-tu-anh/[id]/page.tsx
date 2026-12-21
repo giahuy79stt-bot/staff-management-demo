@@ -10,7 +10,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { Review } from "@/components/ai-schedule/review";
 
-export const metadata: Metadata = { title: "Kiểm tra lịch từ ảnh" };
+export const metadata: Metadata = { title: "Kiểm tra lịch" };
 
 export default async function ImportDetailPage({ params }: PageProps<"/lich-tu-anh/[id]">) {
   const user = await requireUser();
@@ -41,7 +41,7 @@ export default async function ImportDetailPage({ params }: PageProps<"/lich-tu-a
   }
   return (
     <>
-      <PageHeader title="Kiểm tra lịch từ ảnh" subtitle="Đối chiếu từng dòng với ảnh gốc, sửa nếu cần, rồi tạo lịch nháp." actions={back} />
+      <PageHeader title={imp.source === "manual" ? "Nhập lịch" : "Kiểm tra lịch"} subtitle={imp.source === "manual" ? "Nhìn ảnh bên cạnh, thêm người và giờ làm, rồi tạo lịch nháp." : imp.source === "text" ? "Đối chiếu với chữ đã dán, sửa nếu cần, rồi tạo lịch nháp." : "Đối chiếu từng dòng với ảnh gốc, sửa nếu cần, rồi tạo lịch nháp."} actions={back} />
       {/* Đổi key để nạp lại bản nháp mới nhất sau khi lưu hoặc tạo lịch. */}
       <Review key={`${imp.status}-${imp.revision}`} view={view} />
     </>

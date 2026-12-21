@@ -146,7 +146,7 @@ export function validateDraft(draft: ImportDraft, env: CheckEnv): DraftIssue[] {
       else if (!names.has(r.employeeId)) err(`${who}: nhân viên không còn trong hệ thống.`, row);
       if (!r.positionId) err(`${who}: chưa chọn kỹ năng / vị trí.`, row);
       else if (store && !store.positionIds.includes(r.positionId)) err(`${who}: vị trí này không có ở ${store.name}.`, row);
-      if (r.needsReview && !r.reviewed) err(`${who}: dòng này cần quản lý kiểm tra. Đối chiếu với ảnh gốc rồi bấm “Đã kiểm tra”.`, row);
+      if (r.needsReview && !r.reviewed) err(`${who}: dòng này cần quản lý kiểm tra. Đối chiếu với ảnh gốc hoặc chữ đã dán, rồi tích “Tôi đã kiểm tra dòng này”.`, row);
       if (!r.shifts.length) err(`${who}: chưa có khung giờ nào.`, row);
 
       for (const s of r.shifts) {

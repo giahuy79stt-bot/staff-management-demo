@@ -129,8 +129,8 @@ export interface ScheduleImport {
   model: string;
   analyzedAt?: string;
   durationMs?: number;
-  /** Kết quả gốc của AI, giữ nguyên để đối chiếu. */
-  aiResult?: AiReading;
+  /** Kết quả đọc gốc (AI, hoặc bộ đọc chữ – khi đó kèm nguyên văn chữ đã dán). */
+  aiResult?: AiReading & { text?: string };
   error?: string;
   draft: ImportDraft;
   /** Tăng mỗi lần lưu bản nháp; chống hai người ghi đè nhau. */
