@@ -1160,3 +1160,68 @@ model PayrollPayment {
 
   @@unique([runId, employeeId])
 }
+
+// =====================================================================
+// LỊCH TỪ ẢNH (AI SCHEDULE ASSISTANT)
+// Chỉ THÊM bảng mới. Lịch tạo ra là ca NHÁP trong WorkShift/Shift/ShiftAssignment, không có bảng xếp ca riêng.
+// Ảnh gốc bị xóa nội dung theo chính sách lưu trữ (imagesExpireAt); thông tin mô tả và kết quả AI được giữ làm lịch sử.
+// =====================================================================
+
+enum ScheduleImportStatus {
+  ANALYZING
+  FAILED
+  NEEDS_REVIEW
+  CONFIRMED
+  DISCARDED
+}
+
+/// Một lần quản lý tải ảnh lịch lên để AI đọc.
+model ScheduleImport {
+  id             String                @id @default(cuid())
+  /// UserAccount.id người tải ảnh
+  createdBy      String
+  createdAt      DateTime
+  updatedAt      DateTime
+  status         ScheduleImportStatus
+  /// Mô hình AI đã dùng
+  model          String
+  analyzedAt     DateTime?
+  durationMs     Int?
+  /// Kết quả gốc của AI, không sửa
+  aiResult       Json?
+  error          String?
+  /// Bản nháp quản lý đang kiểm tra
+  draft          Json
+  /// Tăng mỗi lần lưu bản nháp, chống ghi đè lẫn nhau
+  revision       Int                   @default(0)
+  confirmedBy    String?
+  confirmedAt    DateTime?
+  /// Ca làm và phân công đã tạo khi xác nhận
+  workShiftIds   String[]
+  assignmentIds  String[]
+  imagesExpireAt DateTime
+  imagesPurgedAt DateTime?
+  images         ScheduleImportImage[]
+
+  @@index([createdBy, createdAt])
+  @@index([status])
+  @@index([imagesExpireAt])
+}
+
+/// Ảnh gốc của một lần nhập. Nội dung (data) bị xóa khi hết hạn lưu trữ.
+model ScheduleImportImage {
+  id        String         @id @default(cuid())
+  importId  String
+  import    ScheduleImport @relation(fields: [importId], references: [id])
+  /// Thứ tự ảnh, bắt đầu từ 1
+  position  Int
+  name      String
+  mimeType  String
+  size      Int
+  sha256    String
+  createdAt DateTime
+  data      Bytes?
+  purgedAt  DateTime?
+
+  @@unique([importId, position])
+}

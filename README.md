@@ -4,6 +4,7 @@ Hệ thống quản lý nhân sự tập trung cho **Chicken Talk · Lean Talk �
 
 - Hướng dẫn chạy trên Windows: [`docs/HUONG-DAN-CHAY.md`](docs/HUONG-DAN-CHAY.md)
 - Hướng dẫn xếp ca: [`docs/HUONG-DAN-XEP-CA.md`](docs/HUONG-DAN-XEP-CA.md)
+- Lịch từ ảnh (AI) và cài lên iPhone: [`docs/HUONG-DAN-LICH-TU-ANH.md`](docs/HUONG-DAN-LICH-TU-ANH.md)
 - Kiến trúc và cấu trúc thư mục: [`docs/KIEN-TRUC.md`](docs/KIEN-TRUC.md)
 - Quy tắc làm việc của dự án: [`CLAUDE.md`](CLAUDE.md)
 

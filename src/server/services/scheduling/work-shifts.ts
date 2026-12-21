@@ -27,7 +27,7 @@ export async function ensureSchedule(user: UserAccount, storeId: string, weekSta
 
 type Demand = { positionId: string; headcount: number }[];
 
-async function createWorkShift(schedule: Schedule, slot: Pick<WorkShift, "name" | "date" | "start" | "end" | "templateId">, demand: Demand) {
+export async function createWorkShift(schedule: Schedule, slot: Pick<WorkShift, "name" | "date" | "start" | "end" | "templateId">, demand: Demand) {
   const { name, date, start, end, templateId } = slot;
   const work = await s.workShifts.create({
     scheduleId: schedule.id, storeId: schedule.storeId, name, date, start, end, templateId, status: "DRAFT", revision: 0, createdAt: nowIso(), updatedAt: nowIso(),

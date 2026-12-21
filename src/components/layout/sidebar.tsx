@@ -2,14 +2,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { LayoutDashboard, Users, Grid3x3, Store, ShieldCheck, CalendarDays, Clock, Wallet, Menu, X, UserRound, GalleryHorizontalEnd, Wand2, IdCard, CalendarCheck, CalendarPlus, Inbox, SlidersHorizontal, Banknote, Timer, Swords, Smile, Smartphone, ScanLine, KeyRound, Lock, Percent } from "lucide-react";
+import { LayoutDashboard, Users, Grid3x3, Store, ShieldCheck, CalendarDays, Clock, Wallet, Menu, X, UserRound, GalleryHorizontalEnd, Wand2, IdCard, CalendarCheck, CalendarPlus, Inbox, SlidersHorizontal, Banknote, Timer, Swords, Smile, Smartphone, ScanLine, KeyRound, Lock, Percent, Camera } from "lucide-react";
 import { cn } from "@/lib/format";
 
-export type NavKey = "dashboard" | "me" | "employees" | "skills" | "cards" | "studio" | "myCard" | "stores" | "access" | "schedule" | "mySchedule" | "declare" | "inbox" | "schedulePolicy" | "hours" | "salaries" | "tactics" | "myChibi" | "simple" | "attendance" | "myAttendance" | "accounts" | "myAccount" | "payroll" | "payConfig" | "myPay";
+export type NavKey = "dashboard" | "me" | "employees" | "skills" | "cards" | "studio" | "myCard" | "stores" | "access" | "schedule" | "aiSchedule" | "mySchedule" | "declare" | "inbox" | "schedulePolicy" | "hours" | "salaries" | "tactics" | "myChibi" | "simple" | "attendance" | "myAttendance" | "accounts" | "myAccount" | "payroll" | "payConfig" | "myPay";
 const ITEMS: Record<NavKey, { href: string; label: string; icon: React.ElementType }> = {
   dashboard: { href: "/", label: "Tổng quan", icon: LayoutDashboard },
   me: { href: "/ho-so", label: "Hồ sơ của tôi", icon: UserRound },
   schedule: { href: "/lich-lam-viec", label: "Lịch làm việc", icon: CalendarDays },
+  aiSchedule: { href: "/lich-tu-anh", label: "Lịch từ ảnh (AI)", icon: Camera },
   tactics: { href: "/staff-tactics", label: "Staff Tactics", icon: Swords },
   inbox: { href: "/yeu-cau-ca", label: "Yêu cầu ca", icon: Inbox },
   attendance: { href: "/cham-cong", label: "Chấm công", icon: Clock },
@@ -80,7 +81,7 @@ export function Sidebar({ items }: { items: NavKey[] }) {
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 overflow-y-auto border-r border-border bg-surface">
+          <aside className="absolute inset-y-0 left-0 w-72 overflow-y-auto border-r border-border bg-surface pt-[env(safe-area-inset-top)]">
             <button type="button" className="absolute right-3 top-3 rounded-xl p-2 hover:bg-surface-2" onClick={() => setOpen(false)} aria-label="Đóng menu">
               <X className="size-5" aria-hidden />
             </button>

@@ -67,6 +67,10 @@ html.dark {
 body {
   background: var(--bg);
   color: var(--text);
+  /* Khi mở từ Màn hình chính iPhone, chừa chỗ cho tai thỏ và thanh trạng thái. Trên máy tính các giá trị này bằng 0. */
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 :focus-visible {

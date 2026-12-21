@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const items: NavKey[] = [];
   if (can(user, "dashboard.view")) items.push("dashboard");
-  if (can(user, "schedule.create")) items.push("schedule", "tactics", "inbox");
+  if (can(user, "schedule.create")) items.push("schedule", "aiSchedule", "tactics", "inbox");
   if (can(user, "attendance.manage")) items.push("attendance", "hours");
   if (user.employeeId) items.push("mySchedule", "myAttendance", "myPay", "declare", "me");
   if (can(user, "employee.viewStore")) items.push("employees");

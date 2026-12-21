@@ -14,6 +14,7 @@ import { DEFAULT_RULES } from "@/domain/scheduling/defaults";
 import type { AppNotification, AvailabilityEntry, AvailabilitySubmission, SchedulePublication, ScheduleRow, SchedulingProposal, SchedulingRules, Shift, ShiftAssignment, ShiftRequest, ShiftRow, ShiftSwapRequest, ShiftTemplate, WorkLimit, WorkPreference, WorkShift } from "@/domain/scheduling/types";
 import { rollupStatus } from "@/domain/scheduling/work-shift";
 import type { EmployeeTrait } from "@/domain/tactics/traits";
+import type { ImportImage, ScheduleImport } from "@/domain/ai-schedule/types";
 import type { AuditLogEntry, CardTemplate, CardVersion, Employee, EmployeeCard, LeaveRequest, Position, RankChange, SkillAssessment, StatProfile, Store, UserAccount } from "@/domain/types";
 import { SAMPLE_HASH_PREFIX } from "@/server/auth/password";
 import type { AccountSession, Collection, Repository } from "./types";
@@ -212,6 +213,8 @@ const specs = {
   qr: { times: ["openedAt", "expiresAt", "closedAt"] }, event: { times: ["serverTime", "plannedStart", "plannedEnd"] }, adjustment: { days: ["workDate"], times: ["beforeIn", "beforeOut", "afterIn", "afterOut", "at"] },
   session: { times: ["createdAt", "expiresAt"] }, assessment: { times: ["assessedAt"] }, rank: { times: ["proposedAt", "reviewedAt"] }, cardTemplate: { times: ["createdAt"] },
   chibi: { times: ["updatedAt"], json: ["config"] }, trait: { times: ["assessedAt"] }, holiday: { days: ["date"], times: ["createdAt"] }, policy: { times: ["createdAt"] },
+  aiImport: { times: ["createdAt", "updatedAt", "analyzedAt", "confirmedAt", "imagesExpireAt", "imagesPurgedAt"], json: ["aiResult", "draft"] },
+  aiImage: { times: ["createdAt", "purgedAt"] },
   profile: { days: ["from"], times: ["createdAt"], json: ["components"] }, period: { days: ["from", "to"], times: ["createdAt"] }, entry: { times: ["createdAt", "voidedAt"] }, approval: { times: ["at"] }, payment: { days: ["paidOn"], times: ["recordedAt"] },
 } satisfies Record<string, Spec>;
 const addOnce = async <T>(name: string, prefix: string, spec: Spec, data: Row) => {
@@ -425,6 +428,22 @@ export const postgresRepository: Repository = {
     },
     approvals: table<PayrollApproval>("payrollApproval", "ap", specs.approval, [{ at: "asc" }, { id: "asc" }]),
     payments: { list: table<PayrollPayment>("payrollPayment", "pm", specs.payment).list, add: (data) => addOnce<PayrollPayment>("payrollPayment", "pm", specs.payment, data as unknown as Row) },
+  },
+  aiImports: {
+    imports: table<ScheduleImport>("scheduleImport", "imp", specs.aiImport, [{ createdAt: "asc" }, { id: "asc" }]),
+    images: {
+      create: async ({ data, ...rest }) => {
+        const id = newId("img");
+        await db().scheduleImportImage.create({ data: { ...(write(rest as Row, specs.aiImage) as unknown as Prisma.ScheduleImportImageUncheckedCreateInput), id, data: data ? Buffer.from(data, "base64") : null } });
+        return { ...rest, data, id };
+      },
+      get: async (id) => {
+        const r = await db().scheduleImportImage.findUnique({ where: { id } });
+        return r ? { ...read<ImportImage>(r, { ...specs.aiImage, drop: ["data"] }), ...(r.data ? { data: Buffer.from(r.data).toString("base64") } : {}) } : undefined;
+      },
+      list: async (importId) => (await db().scheduleImportImage.findMany({ where: { importId }, omit: { data: true }, orderBy: { position: "asc" } })).map((r) => read<ImportImage>(r, specs.aiImage)),
+      purge: async (importId, at) => (await db().scheduleImportImage.updateMany({ where: { importId, purgedAt: null }, data: { data: null, purgedAt: new Date(at) } })).count,
+    },
   },
   leaveRequests: table<LeaveRequest>("leaveRequest", "lv", specs.leave, [{ createdAt: "asc" }, { id: "asc" }]),
   // Chi phí mẫu của Giai đoạn 1 không đưa vào database; chi phí thật lấy từ bảng lương đã duyệt.

@@ -28,6 +28,7 @@ import type {
   UserAccount,
 } from "@/domain/types";
 import type { EmployeeChibi } from "@/domain/chibi";
+import type { ImportImage, ScheduleImport } from "@/domain/ai-schedule/types";
 import { traitsFor, type EmployeeTrait, type TraitId } from "@/domain/tactics/traits";
 import { createSchedulingSeed, type SchedulingData } from "./seed-scheduling";
 
@@ -73,6 +74,8 @@ export interface Database {
   progress: EmployeeProgress[];
   chibis: EmployeeChibi[];
   employeeTraits: EmployeeTrait[];
+  /** Lịch từ ảnh (AI): lần nhập và ảnh gốc. */
+  aiImports: { imports: ScheduleImport[]; images: ImportImage[] };
   counters: { employee: number; id: number };
 }
 
@@ -456,6 +459,7 @@ export function createSeedDatabase(): Database {
     auth: { credentials: new Map(), demo: new Set(users.map((u) => u.id)), sessions: [], codes: new Map(), attempts: [] },
     leaveRequests, laborCosts,
     cardStats, statProfiles, rankChanges, cardTemplates, cards, cardVersions, employeeBadges, progress, chibis: [], employeeTraits,
+    aiImports: { imports: [], images: [] },
     auditLog: [],
     counters: { employee: employees.length, id: 1000 },
   };

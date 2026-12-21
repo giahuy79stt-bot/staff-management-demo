@@ -22,7 +22,16 @@ const nextConfig: NextConfig = {
       { key: "X-Frame-Options", value: "DENY" },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "same-origin" },
+      // Camera vẫn được phép: tính năng Lịch từ ảnh chụp bằng camera iPhone.
       { key: "Permissions-Policy", value: "geolocation=(), microphone=()" },
+    ],
+  }, {
+    // Service worker luôn lấy bản mới nhất, chỉ chạy trong phạm vi trang này.
+    source: "/sw.js",
+    headers: [
+      { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+      { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+      { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
     ],
   }],
   // Không gửi header "X-Powered-By" ra ngoài.

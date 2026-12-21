@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, CheckCheck, UserPlus, Users } from "lucide-react";
+import { CalendarDays, Camera, CheckCheck, UserPlus, Users } from "lucide-react";
 import { cn } from "@/lib/format";
 
 const ITEMS = [
   { href: "/don-gian", label: "Hôm nay", icon: CalendarDays },
   { href: "/don-gian/xep-nguoi", label: "Xếp người", icon: UserPlus },
+  { href: "/lich-tu-anh", label: "Từ ảnh", icon: Camera },
   { href: "/don-gian/can-duyet", label: "Cần duyệt", icon: CheckCheck },
   { href: "/don-gian/nhan-vien", label: "Nhân viên", icon: Users },
 ];
@@ -15,7 +16,7 @@ export function SimpleNav({ waiting }: { waiting: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Chọn việc" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-      <ul className="mx-auto grid max-w-xl grid-cols-4">
+      <ul className="mx-auto grid max-w-xl grid-cols-5">
         {ITEMS.map(({ href, label, icon: Icon }) => {
           const here = href === "/don-gian" ? path === href : path.startsWith(href);
           return (

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, Chakra_Petch } from "next/font/google";
 import "./globals.css";
+import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 
 const body = Be_Vietnam_Pro({
   variable: "--font-body",
@@ -21,9 +22,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   title: { default: "Staff Management System", template: "%s · Staff Management" },
   description: "Hệ thống quản lý nhân sự tập trung cho Chicken Talk, Lean Talk, Net Talk",
+  applicationName: "Talk Staff",
+  // Thêm vào Màn hình chính trên iPhone: mở toàn màn hình như ứng dụng, có biểu tượng riêng.
+  appleWebApp: { capable: true, title: "Talk Staff", statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
+  icons: {
+    icon: [{ url: "/icons/icon-32.png", sizes: "32x32", type: "image/png" }, { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+  },
 };
 
 export const viewport: Viewport = {
+  // Dùng cả vùng tai thỏ / thanh Home của iPhone; nội dung tự chừa lề bằng env(safe-area-inset-*).
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f5f3ff" },
     { media: "(prefers-color-scheme: dark)", color: "#14112a" },
@@ -39,7 +50,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="min-h-full font-sans">{children}</body>
+      <body className="min-h-full font-sans">
+        {children}
+        <RegisterServiceWorker />
+      </body>
     </html>
   );
 }

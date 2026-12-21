@@ -46,6 +46,8 @@ function collection<T extends { id: string }>(prefix: string, rows: () => T[]): 
   };
 }
 const sch = () => db().scheduling;
+/** Bộ dữ liệu mẫu tạo trước khi có tính năng Lịch từ ảnh thì chưa có phần này. */
+const ai = () => (db().aiImports ??= { imports: [], images: [] });
 
 function composed<View extends { id: string }, Row extends { id: string }>(prefix: string, rows: () => Row[], view: () => View[]): Composed<View, Row> {
   const { list, get } = collection(prefix, view);
@@ -236,6 +238,28 @@ export const memoryRepository: Repository = {
       },
     },
     adjustments: (({ list, create }) => ({ list, create }))(collection("adj", () => sch().adjustments)),
+  },
+  aiImports: {
+    imports: collection("imp", () => ai().imports),
+    images: {
+      create: async (data) => {
+        const row = { ...clone(data), id: nextId("img") };
+        ai().images.push(row);
+        return clone(row);
+      },
+      get: async (id) => clone(ai().images.find((x) => x.id === id)),
+      list: async (importId) => ai().images.filter((x) => x.importId === importId).sort((a, b) => a.position - b.position).map(({ data: _d, ...rest }) => clone(rest)),
+      purge: async (importId, at) => {
+        let n = 0;
+        for (const x of ai().images) {
+          if (x.importId !== importId || x.data === undefined) continue;
+          delete x.data;
+          x.purgedAt = at;
+          n++;
+        }
+        return n;
+      },
+    },
   },
   leaveRequests: collection("lv", () => db().leaveRequests),
   laborCosts: { list: async () => clone(db().laborCosts) },

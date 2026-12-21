@@ -46,6 +46,7 @@ import type {
 import type { PayHoliday, PayProfile, PayrollApproval, PayrollEntry, PayrollPayment, PayrollPeriod, PayrollPolicy, PayrollRun, RateConfig } from "@/domain/payroll/types";
 import type { EmployeeChibi } from "@/domain/chibi";
 import type { EmployeeTrait } from "@/domain/tactics/traits";
+import type { ImportImage, ScheduleImport } from "@/domain/ai-schedule/types";
 
 export type NewEmployee = Omit<Employee, "id" | "code" | "createdAt" | "updatedAt">;
 
@@ -122,6 +123,20 @@ export interface AttendanceRepository {
   adjustments: Pick<Collection<AttendanceAdjustment>, "list" | "create">;
 }
 
+/** Lịch từ ảnh (AI). Ảnh gốc tách riêng để danh sách không phải tải nội dung ảnh. */
+export interface AiImportRepository {
+  imports: Collection<ScheduleImport>;
+  images: {
+    create(data: Omit<ImportImage, "id">): Promise<ImportImage>;
+    /** Kèm nội dung ảnh (nếu chưa bị xóa). */
+    get(id: string): Promise<ImportImage | undefined>;
+    /** Không kèm nội dung ảnh. */
+    list(importId: string): Promise<ImportImage[]>;
+    /** Xóa nội dung mọi ảnh của một lần nhập, giữ lại thông tin mô tả. Trả về số ảnh đã xóa. */
+    purge(importId: string, at: string): Promise<number>;
+  };
+}
+
 export interface Repository {
   /** Chạy trọn gói: lỗi giữa chừng thì không ghi gì. Hai thao tác cùng lúc không chen vào nhau. */
   atomic<T>(work: () => Promise<T>): Promise<T>;
@@ -159,6 +174,7 @@ export interface Repository {
   attendance: AttendanceRepository;
   auth: AuthRepository;
   payroll: PayrollRepository;
+  aiImports: AiImportRepository;
   leaveRequests: Collection<LeaveRequest>;
   laborCosts: { list(): Promise<MonthlyLaborCost[]> };
   audit: {
